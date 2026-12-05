@@ -151,7 +151,7 @@ Trading capability itself is **not** a vault field. It lives on the Phoenix trad
 |---|---|---|
 | `Idle` | 0 | **Parked** (v1 name). No active perp position; capital in vault USDC (lent on Kamino). |
 | `Normal` | 1 | Long jitoSOL spot (unlevered) + short SOL-PERP on Phoenix at 1× notional, USDC margin. |
-| `WindDown` | 3 | Terminal. New positions / deposits blocked; users claim pro-rata via `claim_wind_down`. (Value 2 belonged to the removed reverse mode and is not reused.) |
+| `WindDown` | 3 | Terminal. New positions / deposits blocked; users claim pro-rata via `claim_wind_down`. (Value 2 is unused.) |
 
 ---
 

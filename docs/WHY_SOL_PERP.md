@@ -50,7 +50,6 @@ ksUSD's funding regimes in the backtest:
 
 - **57.9% of days: NORMAL.** Perp above spot, we collect funding.
 - **42.1% of days: PARKED.** Perp near or below spot, no profitable basis to run, so the vault parks in USDC lending at 4.51%, a positive floor, never a bleed. This is what covers the deeply-negative-funding days in v1.
-- **No reverse mode.** It was removed from the program (`PositionMode` value 2 is retired) and no instruction borrows. On long-biased funding it was not worth a borrow position and a third mode in the switching logic; v1 parks through negative funding instead.
 - **No month closed negative.** The worst month was February 2026 (+0.08%) while funding averaged −14%; the worst day (−0.188%) was the cost of a mode switch, not a funding loss.
 
 The "earns both ways" pitch does not mean "we earn equally in both directions." It means parking is a positive floor in every regime where the short doesn't pay. NORMAL is the workhorse, and perps usually trading above spot is why.

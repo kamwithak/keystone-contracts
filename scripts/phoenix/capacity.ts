@@ -42,7 +42,7 @@ const KAMINO_USDC_RESERVE = "D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59";
  * Gross APY of the fully-hedged strategy — the backtest figure it produces.
  * Keep in lockstep with the canonical run:
  *   npx tsx scripts/simulations/backtest-v2-daily.ts \
- *     --no-reverse --start=2025-11-19 --end=2026-09-30
+ *     --start=2025-11-19 --end=2026-09-30
  * → 7.84% gross / 7.19% net / −0.314% max DD / $100 → $106.19 over 316 days.
  */
 const GROSS_APY = Number(process.env.GROSS_APY ?? "0.0784");

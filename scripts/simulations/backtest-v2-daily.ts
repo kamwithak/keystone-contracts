@@ -15,7 +15,6 @@
  *
  * Usage:
  *   npx tsx scripts/simulations/backtest-v2-daily.ts                          # baseline
- *   npx tsx scripts/simulations/backtest-v2-daily.ts --no-reverse              # standard-only (v1 product scope)
  *   npx tsx scripts/simulations/backtest-v2-daily.ts --start=2024-07-01 --end=2026-06-30
  */
 
@@ -60,7 +59,6 @@ const DATA_DIR = path.join(__dirname, "data");
 // Moving this moves the break-even, so set STD_THRESHOLD with it. Override with
 // STAKE_APY= to sweep.
 export const STAKE_APY = Number(process.env.STAKE_APY ?? "0.0494");
-const KAMINO_BORROW_APR = 0.07;     // jitoSOL borrow on Kamino
 // USDC lending on Kamino, which is what parked mode and the lent buffer earn.
 // This is the reserve's `supplyInterestAPY` — the cToken exchange-rate accrual the
 // program actually captures. It is NOT the "total APY" Kamino's UI shows, which
@@ -68,7 +66,6 @@ const KAMINO_BORROW_APR = 0.07;     // jitoSOL borrow on Kamino
 // stakes them into a farm, so those emissions are not ours. Moving it moves the
 // break-even too, so set STD_THRESHOLD with it. Override with LEND_APR= to sweep.
 export const KAMINO_LEND_APR = Number(process.env.LEND_APR ?? "0.0451");
-const KAMINO_LTV = 0.45;            // 45% LTV ceiling on jitoSOL borrow
 
 // ── Margin-capital haircut ────────────────────────────────────────────────────
 // v1 hedges on Phoenix with USDC margin via Ember (jitoSOL is NOT the perp
@@ -133,17 +130,9 @@ const FLOW_COST_BPS = Number(process.env.FLOW_COST_BPS ?? "20");
 // Per-mode-change cost (in bps of NAV):
 //   STANDARD ↔ PARKED:  open or close one perp leg (fee + slippage) = 15 bps
 //   PARKED → STANDARD: + swap USDC → jitoSOL = 5 bps swap = 20 bps total
-//   PARKED → REVERSE:  Kamino deposit + borrow + swap + perp open
-//                      = 0 (Kamino flat) + 5 (swap) + 15 (perp) = 20 bps
-//   STANDARD → REVERSE: close short (15) + unwind jitoSOL→USDC swap (5)
-//                       + Kamino deposit + borrow + sell jitoSOL (5) + open long (15) = 40 bps
 const SWITCH_COST_BPS: Record<string, number> = {
   "PARKED->STANDARD": 20,
   "STANDARD->PARKED": 20,
-  "PARKED->REVERSE": 20,
-  "REVERSE->PARKED": 20,
-  "STANDARD->REVERSE": 40,
-  "REVERSE->STANDARD": 40,
 };
 
 // ── Fee model (ksUSD v1) ──────────────────────────────────────────────────────
@@ -180,7 +169,6 @@ const MAX_HURDLE_GAP_BPS = 500;
 // does — set the three together or the run is incoherent.
 // Deploy must match: vault.funding_threshold_normal_bps = 12.
 const STANDARD_THRESHOLD = Number(process.env.STD_THRESHOLD ?? "0.0012");
-const REVERSE_THRESHOLD = -0.12;    // funding ≤ −12% APR → REVERSE
 
 // ── Funding scale ────────────────────────────────────────────────────────────
 // Applies to the BINANCE PROXY ONLY; the headline never uses it. A
@@ -201,7 +189,7 @@ const FUNDING_SCALE_NEG = Number(process.env.SCALE_NEG ?? "0.10");
 //                         before Solana on-chain perps existed.
 const FUNDING_SOURCE = process.env.FUNDING_SOURCE ?? "phoenix";
 
-type Mode = "STANDARD" | "REVERSE" | "PARKED";
+type Mode = "STANDARD" | "PARKED";
 
 // ── Data loading ──────────────────────────────────────────────────────────────
 function loadBinanceMonthly(): Map<string, number> {
@@ -326,7 +314,6 @@ export function buildDailySeries(start: string, end: string): DayRecord[] {
 
 // ── Backtest core ─────────────────────────────────────────────────────────────
 export interface RunOpts {
-  allowReverse: boolean;
   windowStart?: string;
   windowEnd?: string;
   smoothDays: number; // rolling-mean window for mode classification (1 = no smoothing)
@@ -338,10 +325,8 @@ export interface RunOpts {
   hurdleAprBps?: number;
 }
 
-function classify(funding: number, allowReverse: boolean): Mode {
-  if (funding >= STANDARD_THRESHOLD) return "STANDARD";
-  if (allowReverse && funding <= REVERSE_THRESHOLD) return "REVERSE";
-  return "PARKED";
+function classify(funding: number): Mode {
+  return funding >= STANDARD_THRESHOLD ? "STANDARD" : "PARKED";
 }
 
 function rollingMean(arr: number[], i: number, window: number): number {
@@ -377,15 +362,6 @@ export function dailyYield(mode: Mode, fundingApr: number, opts: RunOpts): numbe
       const basis = (STAKE_APY + fundingApr - perpRoundtripDrag) * basisWeight;
       return (basis + MARGIN_YIELD_APR * margin + KAMINO_LEND_APR * lentBuf) * dt;
     }
-    case "REVERSE": {
-      // USDC on Kamino + borrow jitoSOL (sell, post short delta via the perp)
-      // Net: −funding × LTV (receive when funding negative) + lend − borrow×LTV − perp fees
-      const fundingIncome = -fundingApr * KAMINO_LTV;
-      const lendingIncome = KAMINO_LEND_APR;
-      const borrowCost = KAMINO_BORROW_APR * KAMINO_LTV;
-      const basis = (fundingIncome + lendingIncome - borrowCost - perpRoundtripDrag) * basisWeight;
-      return (basis + MARGIN_YIELD_APR * margin + KAMINO_LEND_APR * lentBuf) * dt;
-    }
     case "PARKED": {
       // Position closed, so everything is USDC. lend_idle_usdc may lend down to
       // the instant tranche, so all but that earns the lending rate.
@@ -410,7 +386,7 @@ export interface BacktestResult {
   worstMonth: { month: string; ret: number };
   maxDdGross: number;
   maxDdNet: number;
-  modeShare: { STANDARD: number; REVERSE: number; PARKED: number };
+  modeShare: { STANDARD: number; PARKED: number };
   switches: number;
   switchCostTotalBps: number;
   perfFeesPaid: number;
@@ -441,7 +417,7 @@ export function runBacktest(days: DayRecord[], opts: RunOpts): BacktestResult {
   let realDays = 0;
   let synthDays = 0;
   let totalPerfFees = 0;
-  const modeDays: Record<Mode, number> = { STANDARD: 0, REVERSE: 0, PARKED: 0 };
+  const modeDays: Record<Mode, number> = { STANDARD: 0, PARKED: 0 };
   const monthlyRet = new Map<string, number>();
   let worstDay = { date: "", ret: Infinity };
   const fundingSeries = filtered.map((d) => d.fundingApr);
@@ -457,16 +433,15 @@ export function runBacktest(days: DayRecord[], opts: RunOpts): BacktestResult {
     // whipsaw that a bare 0% line suffers when funding chops around zero.
     const HYST = Number(process.env.HYST ?? "0.03"); // ±3% band; kills the near-zero whipsaw
     let mode: Mode;
-    // The band applies to the STANDARD/PARKED line whether or not reverse is
-    // enabled. Without it the default run whipsaws through dozens of mode
-    // switches and buries the result under switch costs.
-    if (HYST > 0 && !opts.allowReverse) {
+    // Without the band the run whipsaws through dozens of mode switches and
+    // buries the result under switch costs.
+    if (HYST > 0) {
       const enter = STANDARD_THRESHOLD + HYST, exit = STANDARD_THRESHOLD - HYST;
       mode = prevMode === "STANDARD"
         ? (smoothedFunding >= exit ? "STANDARD" : "PARKED")
         : (smoothedFunding >= enter ? "STANDARD" : "PARKED");
     } else {
-      mode = classify(smoothedFunding, opts.allowReverse);
+      mode = classify(smoothedFunding);
     }
     let r = dailyYield(mode, d.fundingApr, opts);
     // Flow drag: the slice joining or leaving today has to be built into or
@@ -551,7 +526,6 @@ export function runBacktest(days: DayRecord[], opts: RunOpts): BacktestResult {
     maxDdNet,
     modeShare: {
       STANDARD: modeDays.STANDARD / n,
-      REVERSE: modeDays.REVERSE / n,
       PARKED: modeDays.PARKED / n,
     },
     switches,
@@ -582,7 +556,7 @@ function printResult(r: BacktestResult, label: string): void {
   console.log(`Max drawdown:   ${fmt(r.maxDdGross, 3)} gross  /  ${fmt(r.maxDdNet, 3)} net`);
   console.log(`Worst day:      ${r.worstDay.date} ${fmt(r.worstDay.ret, 3)}`);
   console.log(`Worst month:    ${r.worstMonth.month} ${fmt(r.worstMonth.ret, 3)}`);
-  console.log(`Mode share:     STANDARD ${fmt(r.modeShare.STANDARD, 1)}  |  REVERSE ${fmt(r.modeShare.REVERSE, 1)}  |  PARKED ${fmt(r.modeShare.PARKED, 1)}`);
+  console.log(`Mode share:     STANDARD ${fmt(r.modeShare.STANDARD, 1)}  |  PARKED ${fmt(r.modeShare.PARKED, 1)}`);
   console.log(`Mode switches:  ${r.switches}  (total switch cost paid: ${(r.switchCostTotalBps / 100).toFixed(2)}%)`);
   console.log(`Perf fees paid: $${(r.perfFeesPaid * 100).toFixed(2)} per $100 deposited`);
 
@@ -599,11 +573,10 @@ function printResult(r: BacktestResult, label: string): void {
 
 function main(): void {
   const args = process.argv.slice(2);
-  const noReverse = args.includes("--no-reverse");
 
   console.log(`ksUSD backtest — daily resolution, funding source: ${FUNDING_SOURCE}`);
   console.log(`Costs: ${PERP_FEE_BPS_PER_SIDE} bps/side perp fee, charged per day held`);
-  console.log(`       slippage is inside the tiered switch cost (20-40 bps), not per-trade`);
+  console.log(`       slippage is inside the 20 bps switch cost, not per-trade`);
   console.log(`Fees:  ${MANAGEMENT_FEE_BPS / 100}% mgmt  ·  ${PERFORMANCE_FEE_BPS / 100}% perf above HWM, itself above a ${(HURDLE_APR_BPS / 100).toFixed(2)}%/yr hurdle`);
   console.log(
     FUNDING_SOURCE === "binance"
@@ -649,13 +622,13 @@ function main(): void {
   const bufferTotal = noBuffer ? 0 : BUFFER_TOTAL;
   const bufferInstant = noBuffer ? 0 : BUFFER_INSTANT;
   const baseOpts = {
-    allowReverse: !noReverse, smoothDays, marginHaircut, marginFraction,
+    smoothDays, marginHaircut, marginFraction,
     bufferTotal, bufferInstant,
   };
 
   printResult(
     runBacktest(series, baseOpts),
-    `${winStart} → ${winEnd}${noReverse ? " — STANDARD/PARKED only (v1 product scope)" : ""}`,
+    `${winStart} → ${winEnd}`,
   );
 
   const monthlyFallback = series.filter((d) => d.isSynth).length;

@@ -36,7 +36,7 @@ const pct = (x: number, d = 2) => `${(x * 100).toFixed(d)}%`;
 const hdr = (s: string) => console.log(`\n\x1b[1m${s}\x1b[0m\n${"─".repeat(74)}`);
 
 const baseOpts: RunOpts = {
-  allowReverse: false, smoothDays: 7, marginHaircut: true,
+  smoothDays: 7, marginHaircut: true,
   marginFraction: MARGIN_FRACTION, bufferTotal: BUFFER_TOTAL, bufferInstant: BUFFER_INSTANT,
 };
 

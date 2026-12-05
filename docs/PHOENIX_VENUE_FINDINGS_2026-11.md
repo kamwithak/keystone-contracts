@@ -195,8 +195,8 @@ npm run phoenix:monitor -- --watch=30          # live, needs a private RPC
 The strategy runs, for reference:
 
 ```
-npx tsx scripts/simulations/backtest-v2-daily.ts --no-reverse --start=2025-11-19 --end=2026-11-03
+npx tsx scripts/simulations/backtest-v2-daily.ts --start=2025-11-19 --end=2026-11-03
 
 LEND_APR=0.0408 STAKE_APY=0.0482 STD_THRESHOLD=-0.0023 HURDLE_APR_BPS=408 \
-  npx tsx scripts/simulations/backtest-v2-daily.ts --no-reverse --start=2025-11-19 --end=2026-11-03
+  npx tsx scripts/simulations/backtest-v2-daily.ts --start=2025-11-19 --end=2026-11-03
 ```

@@ -23,8 +23,7 @@
  *
  * CONVENTION
  * Drift's fundingRate is PRICE-denominated, so the fractional hourly rate is
- * fundingRate / oraclePriceTwap. This is the same correction locked by
- * `layout_tests` in drift_cpi.rs (getting it wrong overstates APR ~84x).
+ * fundingRate / oraclePriceTwap (getting it wrong overstates APR ~84x).
  * Annualized to match the Binance CSVs, which use mean(rate) x periods/yr:
  *
  *   daily apr = mean(fundingRate / oraclePriceTwap on that UTC day) x 24 x 365
@@ -146,7 +145,7 @@ async function main(): Promise<void> {
   const out = path.join(DATA_DIR, "drift_funding_daily.csv");
   const header = [
     `# Drift ${MARKET} daily funding APR. apr = mean(fundingRate / oraclePriceTwap on that UTC day) x 24 x 365.`,
-    `# fundingRate is PRICE-denominated — dividing by the oracle TWAP is required (see drift_cpi.rs layout_tests).`,
+    `# fundingRate is PRICE-denominated — dividing by the oracle TWAP is required.`,
     `# Source: ${BUCKET}/${PREFIX}`,
     `# Archive coverage stops 2025-01-08; Drift traded past that but did not publish it.`,
     `# Same annualization convention as binance_funding_daily.csv (mean rate x periods/yr).`,

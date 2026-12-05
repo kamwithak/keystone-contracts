@@ -3,7 +3,7 @@
  *
  * Written to settle a claim the repo has been repeating without a source: "a
  * 10x short liquidates on a 5% adverse move, which SOL made on 139 of the last
- * 730 days" (KSUSD_PRD.md, add_margin.rs, margin-health.ts, PRE_MAINNET_AUDIT.md).
+ * 730 days" (add_margin.rs, margin-health.ts).
  * Nothing in the repo could reproduce 139/730 — sol_monthly.csv is month-end
  * closes, so there was no intraday range to count against.
  *

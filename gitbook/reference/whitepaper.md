@@ -101,9 +101,9 @@ Keystone is only ever in one of two states, and the same comparison decides whic
 | **Parked** | all capital in USDC lending (Kamino) | lending yield (4.51%) |
 
 jitoSOL is held outright as the spot leg and USDC is posted as perp margin via Ember: no
-LST is used as perp collateral. Mode switches cost ≈20–40 bps round-trip. There is no reverse
-mode: harvesting negative funding means borrowing, which adds a borrow surface for very little
-return. Parked covers negative funding instead, and **v1 never borrows**.
+LST is used as perp collateral. Mode switches cost ≈20–40 bps round-trip. Harvesting negative
+funding would mean borrowing, which adds a borrow surface for very little return, so parked
+covers negative funding instead and **v1 never borrows**.
 
 <figure><img src="../.gitbook/assets/modes-2-the-switch.svg" alt="Smoothed perp funding decides the mode: when funding clears the dynamic threshold (+0.12%) Keystone moves to Normal basis (short plus staking); when funding is below it Keystone moves to Parked (USDC lending). Transitions are automatic, driven by the funding signal."><figcaption>One on-chain signal, smoothed funding, decides the mode.</figcaption></figure>
 

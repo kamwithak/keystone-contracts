@@ -595,13 +595,11 @@ pub fn read_trader_position(trader_data: &[u8], asset_id: u64) -> (i64, i64) {
 
 /// Assert a realized fill sits within `max_slippage_bps` of the oracle mark.
 ///
-/// The Phoenix successor to the Drift-era `assert_fill_price_within` (audit
-/// finding #28, re-opened as PHX1). Phoenix's IOC packet *can* carry a price
-/// limit, but expressing one needs the market's tick and quote-lot size, which
-/// this program deliberately does not read. So the bound is asserted after the
-/// fact, from the position delta the trader account already records — the same
-/// shape the Drift fix used, and off data `attest_nav` is already trusted to
-/// value NAV from.
+/// Audit finding PHX1. Phoenix's IOC packet *can* carry a price limit, but
+/// expressing one needs the market's tick and quote-lot size, which this program
+/// deliberately does not read. So the bound is asserted after the fact, from the
+/// position delta the trader account already records, off data `attest_nav` is
+/// already trusted to value NAV from.
 ///
 /// `quote_entry` is the position's signed quote balance: selling base credits
 /// it, buying base debits it. A fill's implied notional is therefore the change

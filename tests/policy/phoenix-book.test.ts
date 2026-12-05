@@ -370,7 +370,7 @@ describe("funding", () => {
     const end = "2026-09-30";
     const record = buildDailySeries(start, end);
     const result = runBacktest(record, {
-      allowReverse: false, smoothDays: 7, marginHaircut: true, marginFraction: MARGIN_FRACTION,
+      smoothDays: 7, marginHaircut: true, marginFraction: MARGIN_FRACTION,
       bufferTotal: BUFFER_TOTAL, bufferInstant: BUFFER_INSTANT, windowStart: start, windowEnd: end,
     });
     const days = record.map((d) => ({ date: d.date, apr: d.fundingApr, n: 24 }));

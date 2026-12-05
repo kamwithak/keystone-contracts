@@ -4,8 +4,8 @@
  * v1.0 Devnet Rehearsal — lifecycle smoke test.
  *
  * Walks the ksUSD vault bootstrap + parked-leg lifecycle on devnet, asserting
- * vault state at each step. Mirrors scripts/mainnet/v1.0-bootstrap.ts (Phoenix
- * Perps · Kamino lending — standard basis only, no reverse).
+ * vault state at each step. Mirrors scripts/devnet/v1.0-bootstrap.ts (Phoenix
+ * Perps · Kamino lending).
  *
  * Sequence:
  *   01. initialize       — vault PDA + ksUSD mint

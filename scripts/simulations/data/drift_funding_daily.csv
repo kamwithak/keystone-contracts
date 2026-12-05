@@ -1,5 +1,5 @@
 # Drift SOL-PERP daily funding APR. apr = mean(fundingRate / oraclePriceTwap on that UTC day) x 24 x 365.
-# fundingRate is PRICE-denominated — dividing by the oracle TWAP is required (see drift_cpi.rs layout_tests).
+# fundingRate is PRICE-denominated — dividing by the oracle TWAP is required.
 # Source: https://drift-historical-data-v2.s3.eu-west-1.amazonaws.com/program/dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH/market/SOL-PERP/fundingRateRecords
 # Archive coverage stops 2025-01-08; Drift traded past that but did not publish it.
 # Same annualization convention as binance_funding_daily.csv (mean rate x periods/yr).

@@ -307,8 +307,7 @@ export function loadWallet(network: Network, customPath?: string): Keypair {
 /**
  * Vault PDA: seeds = [b"vault"].
  *
- * There is exactly one vault per program — the seed scheme does not take a
- * fund_id any more (legacy multi-fund design was removed in May 2026).
+ * There is exactly one vault per program.
  */
 export function deriveVaultPDA(programId: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync([Buffer.from("vault")], programId);

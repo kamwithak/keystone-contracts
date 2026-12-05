@@ -29,9 +29,7 @@ cluster = "devnet"
 wallet = "~/.config/solana/devnet.json"
 
 [scripts]
-# `anchor test` runs this. The suites are ESM under node's own test runner —
-# ts-mocha (and the root tsconfig it used to point at) were removed with the
-# rest of the pre-pivot toolchain, and would fail on `import.meta` anyway.
+# `anchor test` runs this. The suites are ESM under node's own test runner.
 test = "npm run test:fork"
 
 [test]

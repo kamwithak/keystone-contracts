@@ -40,5 +40,4 @@
 
 * [Glossary](glossary.md)
 * [Security Model](reference/security.md)
-* [Version History](changelog/versions.md)
 * [Team](team.md)

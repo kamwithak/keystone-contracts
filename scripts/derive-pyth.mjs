@@ -21,7 +21,7 @@ import { PublicKey } from "@solana/web3.js";
 // Confirmed from pyth-crosschain/target_chains/solana/sdk/js/pyth_solana_receiver/src/address.ts
 const PUSH_ORACLE = new PublicKey("pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT");
 
-// Pyth feed IDs (mainnet — match keystone-neutral/src/utils/oracle.rs).
+// Pyth feed IDs (mainnet — match programs/keystone-finance/src/utils/oracle.rs).
 const SOL_USD_FEED = Buffer.from(
   "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
   "hex",

@@ -10,8 +10,6 @@ Staking is the engine; funding is a smaller second source. The short is what buy
 - **Idle / parked** (`PositionMode = 0`) — the hedge costs more than it earns, so capital sits in Kamino USDC lending (`lend_idle_usdc` / `lend_reserve`).
 - **WindDown** (`PositionMode = 3`) — terminal, admin-set. Deposits and new positions blocked; shareholders claim pro-rata USDC via `claim_wind_down`.
 
-> **Reverse basis is gone.** `PositionMode = 2` is retired and `enable_reverse` / `open_reverse` / `close_reverse` no longer exist. It was the only path that borrowed jitoSOL on Kamino, and the backtest put its contribution near zero.
-
 Users `deposit` USDC → mint ksUSD; redeem via `withdraw_instant` (liquidity buffer) or `request_withdrawal` → permissionless `process_withdrawal` crank; `claim_wind_down` if the protocol is retired. `settle` is a **permissionless** crank (NAV refresh, jitoSOL depeg guard, funding EMA — though only the authorized keeper's funding value is applied); `attest_nav` and the strategy surface are keeper-gated, and `authorized_keeper` is blocked by default.
 
 **NAV ownership differs by mode, and it matters:** while `Idle`, `settle` fully recomputes NAV and stamps `last_nav_attest_ts`. While `Normal`, it deliberately does not — `attest_nav` owns NAV there, so a stalled attester is caught by settle's 2-hour auto-pause (`NavAttesterStalled`) rather than silently freezing every user path.

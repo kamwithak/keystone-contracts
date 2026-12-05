@@ -392,8 +392,8 @@ pub fn handler<'info>(
     };
 
     // And what it filled AT. `min_quote_lots_to_fill` above is keeper-supplied
-    // and may legitimately be 0, so this is the program's own price bound —
-    // the Phoenix successor to the Drift-era fill-price assertion (PHX1).
+    // and may legitimately be 0, so this is the program's own price bound
+    // (audit finding PHX1).
     phoenix_cpi::assert_fill_price_within(
         base_lots_before,
         quote_entry_before,

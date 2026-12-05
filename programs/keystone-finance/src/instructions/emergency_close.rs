@@ -1,6 +1,6 @@
 //! Emergency close — same Phoenix unwind as `close_position`, but callable
 //! (permissionlessly) once the NAV-drawdown guard or an admin pause has fired.
-//! Normal-mode only (reverse is retired). On the drawdown-tripped path it
+//! Normal-mode only. On the drawdown-tripped path it
 //! auto-pauses the vault on exit.
 
 use anchor_lang::prelude::*;

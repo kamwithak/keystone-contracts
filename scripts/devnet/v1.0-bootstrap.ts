@@ -3,7 +3,7 @@
 /**
  * ksUSD Vault — v1.0 Devnet Bootstrap
  *
- * Same sequence as scripts/mainnet/v1.0-bootstrap.ts, tuned for devnet:
+ * Same sequence as scripts/mainnet/init-v1.ts, tuned for devnet:
  *
  *   1. initialize      — vault PDA, ksUSD mint, USDC ATA, launch params
  *   2. set_oracles     — pin Pyth SOL/USD + jitoSOL/USD (defaults from .devnet-config.json)

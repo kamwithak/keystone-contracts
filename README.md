@@ -18,7 +18,7 @@ Funding is the volatile second source. Over the backtest window its median day w
 
 ## Architecture
 
-The May 2026 pivot collapsed the legacy three-fund design (Core + Alpha + Neutral + Defense) into a single Anchor program, `keystone_finance`, that implements the ksUSD vault end-to-end. Single state struct (`Vault`), single share token (ksUSD), no Core router.
+One Anchor program, `keystone_finance`, implements the ksUSD vault end to end: one state struct (`Vault`), one share token (ksUSD).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -37,8 +37,6 @@ The May 2026 pivot collapsed the legacy three-fund design (Core + Alpha + Neutra
 | **Normal** (`1`) | Funding clears the keeper's **dynamic threshold** (below) | jitoSOL held unlevered as the spot leg + short SOL-PERP on Phoenix at 1× notional, margined by USDC posted through Ember |
 | **Idle** (`0`) | It doesn't — holding the short costs more than the position earns | All capital in USDC, lent on Kamino via `lend_idle_usdc` |
 | **WindDown** | Admin-set, terminal | Deposits + new positions blocked; shareholders claim pro-rata USDC via `claim_wind_down` |
-
-> **Reverse basis is removed from the program.** `PositionMode = 2` is retired and its instructions are deleted — the backtest put its contribution at roughly zero, and it was the only path that borrowed jitoSOL on Kamino.
 
 **The threshold is derived, not configured.** It is the funding rate at which hedging beats simply lending, computed each tick by the keeper from *measured* rates (`computeDynamicThresholdBps`):
 
@@ -107,14 +105,14 @@ keystone-contracts/
 │   ├── keeper/                       # the keeper: index · status · settle-only · duties/
 │   ├── lib/                          # shared: env · wallet · tx · state · vault · kamino · policy
 │   ├── mainnet/                      # deploy · init-v1 · set-params · freeze-check · oracle-doctor
-│   ├── devnet/                       # init.neutral · test-roundtrip · test-oracle
+│   ├── devnet/                       # v1.0-bootstrap · test-roundtrip · test-oracle
 │   ├── fork/                         # mainnet-fork harness (start-fork · prepare-phoenix-fork · e2e)
 │   ├── onboard/                      # Phoenix trader capability grant (@solana/kit v2, isolated)
 │   ├── simulations/                  # V2 daily backtest (npm run fund:backtest)
 │   ├── calculations/                 # NAV / share-price helpers
 │   └── queries/                      # On-chain readers
 ├── gitbook/                          # Documentation source (GitBook root)
-├── docs/                             # Whitepaper LaTeX, PRD, pre-mainnet audit notes
+├── docs/                             # Runbook, capacity caps, venue findings, audit notes
 ├── idl/                              # Generated IDL (target/idl is the build output)
 └── tests/                            # Integration tests
 ```
@@ -137,8 +135,8 @@ solana program deploy \
 # Refresh IDL
 PATH="$HOME/.cargo/bin:$PATH" anchor idl build -o target/idl/keystone_finance.json
 
-# Initialize the vault (idempotent on PDA)
-npx tsx scripts/devnet/init.neutral.ts
+# Initialize the vault (idempotent)
+npx tsx scripts/devnet/v1.0-bootstrap.ts
 
 # Round-trip user flow (deposit · instant withdraw · request + process)
 npx tsx scripts/devnet/test-roundtrip.ts

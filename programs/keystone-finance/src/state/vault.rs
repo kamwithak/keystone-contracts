@@ -16,7 +16,7 @@ pub enum PositionMode {
     Normal = 1,
     /// Wind-down: deposits permanently blocked, shareholders claim pro-rata USDC
     /// via `claim_wind_down`. Set by admin when the strategy is permanently broken.
-    /// (Value 2 is retired — it was the removed Reverse mode.)
+    /// (Value 2 is unused.)
     WindDown = 3,
 }
 

@@ -90,8 +90,6 @@ Sequence the script walks:
 4. set_oracles     → pin Pyth SOL/USD + jitoSOL/USD pull oracles
 ```
 
-There is no reverse-basis path: the program has no `enable_reverse` and never borrows jitoSOL.
-
 Before any step runs, the script preflights every address it is about to freeze into vault state — each must exist and be owned by the program it claims to be. Nothing un-pins Phoenix or the Kamino reserve afterwards, so a typo there is permanent.
 
 `PHOENIX_PERP_ASSET_ID` is likewise frozen into vault state and drives every position read, so the script refuses to guess it on mainnet. Read the live value with `npm run phoenix:asset-id` (prints `assetId`).

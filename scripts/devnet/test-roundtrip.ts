@@ -2,7 +2,7 @@
  * ksUSD vault — devnet round-trip integration test.
  *
  * Exercises the user flow end-to-end against a deployed keystone_finance program:
- *   1. Verify vault is initialized (else exit with a hint to run init.neutral.ts)
+ *   1. Verify vault is initialized (else exit with a hint to run v1.0-bootstrap.ts)
  *   2. Mint test USDC to the deployer (if mint authority is held locally)
  *   3. Deposit USDC → receive ksUSD; verify share price = $1 on first deposit
  *   4. Instant-withdraw a portion of shares → receive USDC back; verify accounting
@@ -15,7 +15,7 @@
  *   npx tsx scripts/devnet/test-roundtrip.ts
  *
  * Prerequisites:
- *   - `npx tsx scripts/devnet/v1.0-bootstrap.ts` has been run (or init.neutral.ts)
+ *   - `npx tsx scripts/devnet/v1.0-bootstrap.ts` has been run
  *   - Wallet has SOL for rent + tx fees (~0.05 SOL)
  *   - Wallet is the mint authority for the USDC mint stored on the vault
  *     (if using a test USDC mint created by scripts/devnet/create-test-tokens.ts).

@@ -2,7 +2,7 @@
 
 Scripts for deploying and exercising the `keystone_finance` program (ksUSD vault) on Solana devnet.
 
-> v1 hedges on **Phoenix Perps** (Ember USDC margin) with Kamino lending for idle USDC. There is no Drift path and no reverse-basis path in the program.
+> v1 hedges on **Phoenix Perps** (Ember USDC margin) with Kamino lending for idle USDC.
 
 ---
 
@@ -43,18 +43,17 @@ npx tsx scripts/devnet/test-roundtrip.ts
 | Script | Purpose |
 |---|---|
 | `v1.0-bootstrap.ts` | Idempotent one-shot: `initialize → set_oracles → update_params`. The venue steps are **absent by necessity**, not skipped by default — see below. Mirrors `scripts/mainnet/init-v1.ts` for what it can. |
-| `init.neutral.ts` | `initialize` only (legacy quick entry). Prefer `v1.0-bootstrap.ts` for new deploys. |
 | `v1.0-rehearsal.ts` | Lifecycle smoke test with state assertions at each bootstrap step. |
 | `create-test-tokens.ts` | Creates a devnet test USDC mint owned by your wallet. Updates `.devnet-config.json`. |
 | `mint-more-tokens.ts` · `mint-to-address.ts` | Mint additional test USDC. |
 | `test-roundtrip.ts` | End-to-end user-flow test: deposit → withdraw_instant → request_withdrawal → process_withdrawal. |
-| `fund-wsol.ts` · `get-tokens.ts` · `test-oracle.ts` | Auxiliary utilities (token funding, oracle sanity checks). |
+| `get-tokens.ts` · `test-oracle.ts` | Auxiliary utilities (token funding, oracle sanity checks). |
 
 ---
 
 ## Bootstrap sequence
 
-Same as mainnet (`scripts/mainnet/v1.0-bootstrap.ts`):
+Same as mainnet (`scripts/mainnet/init-v1.ts`):
 
 ```
 1. initialize      → vault PDA, ksUSD mint, USDC ATA + reserve PDA, launch params
@@ -99,6 +98,6 @@ Strategy paths (`open_position`, `settle`, etc.) are NOT exercised here — use 
 
 ## Related
 
-- [Mainnet bootstrap](../mainnet/v1.0-bootstrap.ts)
+- [Mainnet bootstrap](../mainnet/init-v1.ts)
 - [Fork e2e (Phoenix)](../fork/e2e.ts)
 - [Keeper bot](../../gitbook/for-operators/keeper-bot.md)

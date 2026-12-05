@@ -8,7 +8,7 @@
     "env:docs": "npx tsx scripts/lib/env.ts --docs > .env.example",
     "fork:init-authority": "npx tsx scripts/fork/init-authority-proof.ts",
     "freeze:check": "npx tsx scripts/mainnet/freeze-check.ts",
-    "fund:backtest": "npx tsx scripts/simulations/backtest-v2-daily.ts --no-reverse --start=2025-11-19 --end=2026-09-30",
+    "fund:backtest": "npx tsx scripts/simulations/backtest-v2-daily.ts --start=2025-11-19 --end=2026-09-30",
     "fund:phoenix": "npx tsx scripts/simulations/fetch-phoenix-daily-funding.ts",
     "fund:signal-sweep": "npx tsx scripts/simulations/signal-sweep.ts",
     "init": "npx tsx scripts/mainnet/init-v1.ts",
