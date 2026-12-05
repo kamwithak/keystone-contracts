@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 580" width="1080" height="580" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+  <!--
+    Keystone carry spectrum — net carry yield (y) vs. perp funding rate (x).
+    Two states: below the threshold the vault parks in USDC lending (a flat floor
+    that never drops to zero); above it, the short earns and carry rises.
+    Illustrative; the short scales 1× with notional.
+  -->
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0d4a0"/>
+      <stop offset="100%" stop-color="#a9743f"/>
+    </linearGradient>
+    <linearGradient id="goldArea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8c48a" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#d4a574" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="violetArea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.03"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#78716c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1080" height="580" rx="22" fill="#0a0a0f"/>
+
+  <!-- Title -->
+  <text x="540" y="46" text-anchor="middle" font-size="23" font-weight="700" fill="#f5f5f4">One dollar. Short when funding pays, lend when it doesn't.</text>
+  <text x="540" y="74" text-anchor="middle" font-size="13.5" fill="#a8a29e">ksUSD reads the perp funding rate: short SOL-PERP once funding clears the bar, and park in USDC lending below it.</text>
+
+  <!-- Plot frame: x 80..1000, baseline y=440, top y=110. Threshold ≈0% at x=540 -->
+  <!-- Area fills: parked (left), normal basis (right) -->
+  <path d="M80,403 L540,403 L540,440 L80,440 Z" fill="url(#violetArea)"/>
+  <path d="M540,403 L1000,140 L1000,440 L540,440 Z" fill="url(#goldArea)"/>
+
+  <!-- Lending-floor guide -->
+  <line x1="80" y1="403" x2="540" y2="403" stroke="#8b5cf6" stroke-width="1" stroke-dasharray="2,4" stroke-opacity="0.6"/>
+
+  <!-- Threshold vertical -->
+  <line x1="540" y1="110" x2="540" y2="440" stroke="#d4a574" stroke-width="1" stroke-dasharray="3,5" stroke-opacity="0.45"/>
+
+  <!-- The carry curve: flat floor, then rising past the threshold -->
+  <path d="M80,403 L540,403 L1000,140" fill="none" stroke="url(#gold)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/>
+
+  <!-- Carry-inflow arrow at the earning pole -->
+  <path d="M905,235 L905,190" stroke="#e8c48a" stroke-width="1.5" marker-end="url(#ah)" opacity="0.8"/>
+  <text x="855" y="221" font-size="11" fill="#e8c48a" font-weight="600">+carry</text>
+
+  <!-- X axis -->
+  <line x1="80" y1="440" x2="1000" y2="440" stroke="#3f3f46" stroke-width="1.25"/>
+
+  <!-- Zone pills -->
+  <g>
+    <rect x="234" y="165" width="152" height="26" rx="13" fill="rgba(139,92,246,0.16)" stroke="rgba(139,92,246,0.55)"/>
+    <text x="310" y="182" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="0.08em" fill="rgb(192,162,255)" font-family="ui-monospace, monospace">PARKED · LEND</text>
+  </g>
+  <g>
+    <rect x="690" y="135" width="160" height="26" rx="13" fill="rgba(212,165,116,0.14)" stroke="rgba(212,165,116,0.5)"/>
+    <text x="770" y="152" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="0.08em" fill="#e8c48a" font-family="ui-monospace, monospace">NORMAL BASIS</text>
+  </g>
+
+  <!-- Zone descriptions -->
+  <g font-size="12" fill="#d6d3d1">
+    <text x="310" y="216" text-anchor="middle" fill="#a8a29e">Funding below the threshold</text>
+    <text x="310" y="236" text-anchor="middle">Park the whole NAV in USDC</text>
+    <text x="310" y="252" text-anchor="middle">lending on Kamino.</text>
+    <text x="310" y="268" text-anchor="middle" fill="rgb(192,162,255)" font-weight="600">Never an idle dollar.</text>
+
+    <text x="770" y="186" text-anchor="middle" fill="#a8a29e">Funding clears the threshold (≈0%)</text>
+    <text x="770" y="206" text-anchor="middle">Go <tspan font-weight="700" fill="#f0d4a0">short</tspan> SOL-PERP against</text>
+    <text x="770" y="222" text-anchor="middle">staked jitoSOL —</text>
+    <text x="770" y="238" text-anchor="middle">collect funding + staking.</text>
+  </g>
+
+  <!-- X tick labels -->
+  <g font-size="11.5" fill="#78716c" font-family="ui-monospace, monospace">
+    <text x="80"  y="460" text-anchor="middle">−30%</text>
+    <text x="540" y="460" text-anchor="middle" fill="#d4a574">threshold ≈0%</text>
+    <text x="1000" y="460" text-anchor="middle">+30%</text>
+  </g>
+  <text x="540" y="498" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="0.1em" fill="#a8a29e">PERP FUNDING RATE (APR)</text>
+
+  <!-- Direction arrows -->
+  <g font-size="11" fill="#78716c">
+    <line x1="330" y1="520" x2="110" y2="520" stroke="#52525b" stroke-width="1" marker-end="url(#ah)"/>
+    <text x="220" y="538" text-anchor="middle">funding negative · we park</text>
+    <line x1="600" y1="520" x2="970" y2="520" stroke="#52525b" stroke-width="1" marker-end="url(#ah)"/>
+    <text x="785" y="538" text-anchor="middle">longs pay shorts · we earn</text>
+  </g>
+
+  <!-- Y axis label -->
+  <text x="34" y="275" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="0.1em" fill="#a8a29e" transform="rotate(-90 34 275)">NET CARRY YIELD →</text>
+
+  <!-- Footnote -->
+  <text x="540" y="566" text-anchor="middle" font-size="10" fill="#52525b" font-style="italic">Illustrative · the short scales 1× with notional</text>
+</svg>

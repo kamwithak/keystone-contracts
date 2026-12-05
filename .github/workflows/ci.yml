@@ -1,0 +1,52 @@
+name: CI
+
+# Nothing mechanically verified that this repo compiles or that its tests pass —
+# `.github/workflows/` existed but was empty and never tracked. These are the
+# three checks that are fast, need no keys, and touch no network.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    name: typecheck + policy tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # Covers scripts/ and tests/. `scripts/onboard` is excluded on purpose —
+      # it is a separate @solana/kit workspace with its own node_modules.
+      - run: npm run typecheck
+      # Pure planning math, including the property test that checks the TS
+      # mirror against the Rust formulas over 20k random vault states.
+      - run: npm test
+
+  rust:
+    name: program tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            programs/keystone-finance/target
+          key: cargo-${{ hashFiles('programs/keystone-finance/Cargo.toml') }}
+      - run: npm run test:rust
+
+# Deliberately NOT here:
+#   test:fork  — needs a mainnet-forked solana-test-validator and RPC access.
+#                The suites skip themselves when no validator is reachable, so
+#                adding them would pass without testing anything.
+#   freeze:check / oracle:doctor — live mainnet RPC reads; they belong in the
+#                deploy runbook, not on every push.

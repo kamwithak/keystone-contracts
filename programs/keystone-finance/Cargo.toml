@@ -1,0 +1,26 @@
+[package]
+name = "keystone-finance"
+version = "0.1.0"
+description = "Keystone Finance — ksUSD vault. Phoenix perp basis + jitoSOL staking + Kamino lending."
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "keystone_finance"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+# Pins the devnet test USDC mint instead of mainnet USDC. Soak builds only —
+# deploy-mainnet.sh rejects a binary built with it.
+devnet = []
+
+[dependencies]
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+anchor-spl = "0.32.1"
+pyth-solana-receiver-sdk = "0.3"
+borsh = "0.10"

@@ -1,0 +1,40 @@
+[toolchain]
+anchor_version = "0.32.1"
+
+[features]
+resolution = true
+skip-lint = false
+seeds = true
+
+[programs.devnet]
+keystone_finance = "E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ"
+
+[programs.mainnet]
+# One launch id across all three clusters, deliberately not rotated. It must
+# match `declare_id!` in `programs/keystone-finance/src/lib.rs`; deploy-mainnet.sh
+# hard-fails if the two disagree, so this line and that macro are the same
+# decision written twice.
+# `--rotate-id` remains a recovery path, not a launch step: `initialize` runs
+# once per program id, so a bad init is fixed by redeploying under a fresh one.
+keystone_finance = "E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ"
+
+[programs.localnet]
+keystone_finance = "E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/devnet.json"
+
+[scripts]
+# `anchor test` runs this. The suites are ESM under node's own test runner —
+# ts-mocha (and the root tsconfig it used to point at) were removed with the
+# rest of the pre-pivot toolchain, and would fail on `import.meta` anyway.
+test = "npm run test:fork"
+
+[test]
+startup_wait = 10000
+shutdown_wait = 2000
+upgradeable = false

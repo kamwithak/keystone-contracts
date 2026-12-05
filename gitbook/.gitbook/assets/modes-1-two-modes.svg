@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 400" width="1080" height="400" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif">
+  <rect x="0" y="0" width="1080" height="400" rx="22" fill="#0a0a0f"/>
+
+  <text x="540" y="52" text-anchor="middle" font-size="21" font-weight="700" fill="#f5f5f4">Two modes. Nothing in between.</text>
+
+  <!-- Normal Basis card -->
+  <g>
+    <rect x="80" y="90" width="430" height="230" rx="18" fill="rgba(212,165,116,0.07)" stroke="rgba(212,165,116,0.45)" stroke-width="1.5"/>
+    <rect x="110" y="118" width="160" height="26" rx="13" fill="rgba(212,165,116,0.14)" stroke="rgba(212,165,116,0.5)"/>
+    <text x="190" y="135" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="0.08em" fill="#e8c48a" font-family="ui-monospace, monospace">NORMAL BASIS</text>
+
+    <text x="110" y="180" font-size="14" fill="#d6d3d1"><tspan font-weight="700" fill="#f0d4a0">Short</tspan> SOL-PERP at 1×</text>
+    <text x="110" y="204" font-size="14" fill="#d6d3d1">Hold jitoSOL, unlevered</text>
+
+    <line x1="110" y1="228" x2="480" y2="228" stroke="#3f3f46" stroke-width="1"/>
+
+    <text x="110" y="258" font-size="13" fill="#a8a29e">earns</text>
+    <text x="110" y="284" font-size="15" font-weight="600" fill="#e8c48a">funding + staking yield</text>
+  </g>
+
+  <!-- Parked card -->
+  <g>
+    <rect x="570" y="90" width="430" height="230" rx="18" fill="rgba(139,92,246,0.06)" stroke="rgba(139,92,246,0.45)" stroke-width="1.5"/>
+    <rect x="600" y="118" width="110" height="26" rx="13" fill="rgba(139,92,246,0.16)" stroke="rgba(139,92,246,0.55)"/>
+    <text x="655" y="135" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="0.08em" fill="rgb(192,162,255)" font-family="ui-monospace, monospace">PARKED</text>
+
+    <text x="600" y="180" font-size="14" fill="#d6d3d1">No perp position</text>
+    <text x="600" y="204" font-size="14" fill="#d6d3d1">Entire NAV lent as USDC on Kamino</text>
+
+    <line x1="600" y1="228" x2="970" y2="228" stroke="#3f3f46" stroke-width="1"/>
+
+    <text x="600" y="258" font-size="13" fill="#a8a29e">earns</text>
+    <text x="600" y="284" font-size="15" font-weight="600" fill="rgb(192,162,255)">lending yield — never zero</text>
+  </g>
+
+  <text x="540" y="366" text-anchor="middle" font-size="12.5" fill="#78716c" font-style="italic">The protocol is always in exactly one of these states.</text>
+</svg>

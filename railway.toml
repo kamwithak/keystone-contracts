@@ -1,0 +1,43 @@
+# Railway deployment for the ksUSD keeper.
+#
+# Read `scripts/keeper/deploy/README.md` before changing anything here. Most of
+# these are correctness constraints, not tuning.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+# EXACTLY ONE. Two keepers on one vault plan identical actions from identical
+# state and double-submit. This is not a scaling knob.
+numReplicas = 1
+
+# Never run the old and new containers at once — that overlap is the same
+# double-submit window as a second replica. Take the brief gap instead; the
+# keeper tolerates a missed tick far better than a duplicated transaction.
+overlapSeconds = 0
+
+# Seconds between SIGTERM and SIGKILL on the outgoing container. The keeper
+# handles SIGTERM by finishing the current tick and flushing in-flight
+# transaction state; killed before it can, that record is lost and the restarted
+# keeper may re-send a transaction it already submitted. Give it room.
+drainingSeconds = 180
+
+# The keeper crashes loudly on bad config rather than limping. Always bring it
+# back: while Parked it is the only thing refreshing NAV, and 30 minutes of
+# downtime locks every user path with NavStale.
+restartPolicyType = "ALWAYS"
+
+# The keeper serves no HTTP and only makes outbound calls, so an inactivity
+# heuristic reads it as idle. A slept keeper locks every user path 30 minutes
+# later. Declared here rather than left to a UI toggle.
+sleepApplication = false
+
+# Refuse to deploy without the volume mounted. The state file it holds carries
+# in-flight transaction tracking written *before* confirmation; on an ephemeral
+# filesystem that anti-double-submit guarantee is silently gone.
+requiredMountPath = "/data"
+
+# No healthcheckPath on purpose: there is no HTTP server to check. Liveness is
+# proven by KEEPER_HEARTBEAT_URL pinging a dead-man's switch after each
+# successful tick — a real liveness signal rather than "the port is open".

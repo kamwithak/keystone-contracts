@@ -1,0 +1,20 @@
+{
+  // The real project is scripts/tsconfig.json — `npm run typecheck`.
+  //
+  // This file exists only because tooling that looks for a tsconfig at the repo
+  // root should find settings that match the code rather than the pre-pivot
+  // ts-mocha ones, which declared commonjs/es6/@types-mocha and produced ~40
+  // errors purely from being wrong about the project.
+  "extends": "./scripts/tsconfig.json",
+  "compilerOptions": {
+    // Relative paths in an extended config resolve against the file they came
+    // from, so these would otherwise still point inside scripts/ and reject
+    // tests/ as outside rootDir.
+    "rootDir": ".",
+    "outDir": "./dist",
+    "noEmit": true,
+    "declaration": false
+  },
+  "include": ["scripts/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "dist", "scripts/onboard", "target"]
+}

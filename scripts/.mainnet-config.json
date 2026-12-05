@@ -1,0 +1,44 @@
+{
+  "network": "mainnet",
+  "programIds": {
+    "keystone": "E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ",
+    "kamino":          "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+    "jupiter":         "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    "phoenix":         "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+    "ember":           "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy"
+  },
+  "tokenMints": {
+    "usdc":    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "wsol":    "So11111111111111111111111111111111111111112",
+    "jitosol": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"
+  },
+  "_oraclesNote": "Pyth PULL-oracle (receiver) accounts, matching scripts/lib/pyth.ts and init-v1.ts. The program accepts ONLY accounts owned by the Pyth receiver or push-oracle program (utils/oracle.rs), so the legacy Pyth v2 SOL/USD account H6ARHf6YXhGYeQfUzQNGk6rDNnLBQKrenN712K4AQJEG that used to sit here would be rejected as StaleOracle.",
+  "oracles": {
+    "pythSolUsd":     "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+    "pythJitosolUsd": "AxaxyeDT8JnWERSaTKvFXvPKkEdxnamKSqpWbsSjYg1g",
+    "jitoStakePool":  "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb"
+  },
+  "protocolReserves": {
+    "kamino": {
+      "usdcReserve": "D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59"
+    }
+  },
+  "protocolAccounts": {
+    "kamino": {
+      "usdcLiquiditySupply":  "Bgq7trRgVMeq33yt235zM2onQ4bRDBsY5EWiTetF4qw6",
+      "usdcCollateralMint":   "B8V6WVjPxW1UGwVDfxH2d2r8SyT4cqn7dQRK6XneVa7D",
+      "usdcMarket":           "7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF",
+      "usdcMarketAuthority":  "9DrvZvyWh1HuAoZxvYWMvkf2XCzryCpGgHqrMjyDWpmo",
+      "usdcScopePrices":      "3t4JZcueEzTbVP6kLxXrL3VpWx45jDer4eqysweBchNH"
+    },
+    "phoenix": {
+      "globalConfig":   "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+      "canonicalMint":  "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+      "globalVault":    "csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu",
+      "perpAssetMap":   "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+      "withdrawQueue":  "3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K",
+      "solPerpMarket":  "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2",
+      "logAuthority":   "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+    }
+  }
+}
