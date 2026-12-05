@@ -2,6 +2,8 @@
 
 **Keystone has shut down.** It never launched and never held user funds. The program is unaudited and was never deployed to mainnet.
 
+It ran on devnet, and both modes are tested end to end against cloned mainnet state. The web app is in [keystone-frontend](https://github.com/kamwithak/keystone-frontend).
+
 **ksUSD — Solana staking yield, hedged. It converts SOL staking yield into dollar yield.**
 
 > jitoSOL staking yield with the price hedged away on Phoenix SOL-PERP, plus USDC lending carry on Kamino — captured by one Anchor program, expressed as one share token.
@@ -146,6 +148,19 @@ Scripts live in [`scripts/devnet/`](scripts/devnet/). This is repo-local setup, 
 
 ---
 
+## Tests
+
+```bash
+npm run test:rust            # program unit tests
+npm test                     # keeper and policy tests
+scripts/fork/start-fork.sh   # boot a local validator with cloned mainnet state
+npm run test:fork            # end to end against it
+```
+
+The fork clones Phoenix, Ember, Kamino, Jupiter and Pyth accounts; details in [tests/fork/README.md](tests/fork/README.md).
+
+---
+
 ## Mainnet deploy
 
 One script covers build → preflight → deploy → binary verification → IDL → deploy record. It refuses any cluster that isn't mainnet-beta unless you pass `--rehearse`.
@@ -157,7 +172,7 @@ SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=YOUR_KEY \
 MAINNET_AUTHORITY_PATH=~/.config/solana/mainnet.json \
   npm run mainnet:deploy         # prompts for the phrase DEPLOY MAINNET
 
-npm run mainnet:init             # then initialize the vault (idempotent)
+npm run init                     # then initialize the vault (idempotent)
 ```
 
 Full options and failure recovery: [scripts/mainnet/README.md](scripts/mainnet/README.md#program-deploy) · launch gate: [gitbook/deployment/mainnet-checklist.md](gitbook/deployment/mainnet-checklist.md).
@@ -180,7 +195,7 @@ withdraw once that goes 30 minutes stale — which is also why `KEEPER_INTERVAL`
 is capped at 900s on mainnet. Only `preflight` is critical: a failure in any
 other duty alerts and the tick continues.
 
-**v1 ships parked-only, on purpose.** The perp duties in `duties/tier-b.ts` are documented seams, behind the `KEEPER_PERP` interlock and off by default: `open_position` / `close_position` need the Ellipsis capability grant on the vault's trader PDA, and `attest_nav` needs a Phoenix margin + settled-PnL reader. The regime duty computes and logs the transition it *would* make without building an instruction, which validates the threshold model against live funding while parked.
+**v1 was built to ship parked-only.** The perp duties in `duties/tier-b.ts` are documented seams, behind the `KEEPER_PERP` interlock and off by default: `open_position` / `close_position` need the Ellipsis capability grant on the vault's trader PDA, and `attest_nav` needs a Phoenix margin + settled-PnL reader. The regime duty computes and logs the transition it *would* make without building an instruction, which validates the threshold model against live funding while parked.
 
 ```bash
 SOLANA_RPC_URL=https://api.mainnet-beta.solana.com \
@@ -199,14 +214,14 @@ Setup + cadence: [gitbook/for-operators/keeper-bot.md](gitbook/for-operators/kee
 
 | Network | Program ID | Status |
 |---|---|---|
-| Devnet | `E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ` | launch ID · deploy pending |
-| Mainnet | `E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ` | Pending audit / deploy |
+| Devnet | `E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ` | Deployed |
+| Mainnet | `E7tpCcxtvuTXLAckBGWb1AsndpLQ1Y9hQA3iGYSXz2vJ` | Never deployed |
 
 ---
 
 ## Security
 
-- **Audit:** pre-audit. The program is one Anchor crate, one state struct — a tractable scope for Ottersec / Sec3 / Neodyme.
+- **Audit:** none.
 - **Emergency pause:** `set_pause` halts new deposits + new positions; instant withdrawals stay open.
 - **Drawdown auto-trip:** `emergency_close` is permissionless once `(peak − current) / peak ≥ emergency_close_dd_bps`.
 - **NAV change cap:** `max_nav_change_bps_per_hour` bounds `attest_nav` deltas (default ±10%/hr).
@@ -215,7 +230,7 @@ Setup + cadence: [gitbook/for-operators/keeper-bot.md](gitbook/for-operators/kee
 
 [Pre-mainnet audit notes](docs/PRE_MAINNET_AUDIT.md) · [Security model](gitbook/reference/security.md).
 
-Do not deploy significant capital until the audit is complete and the report is public.
+Don't deploy it with real funds.
 
 ---
 
@@ -228,7 +243,6 @@ Start at [gitbook/README.md](gitbook/README.md). Map:
 - **Operators:** [Admin ops](gitbook/for-operators/admin-ops.md) · [Keeper bot](gitbook/for-operators/keeper-bot.md) · [Monitoring](gitbook/for-operators/monitoring.md)
 - **Reference:** [Whitepaper](gitbook/reference/whitepaper.md) · [Historical simulation](gitbook/reference/historical-simulation.md) · [Fees](gitbook/reference/fees.md) · [NAV](gitbook/reference/nav-calculation.md) · [Protocols](gitbook/reference/protocols.md) · [Security](gitbook/reference/security.md)
 
-Marketing copy lives in the separate `keystone-marketing` repo (`COPY.md`).
 
 ---
 
