@@ -20,6 +20,8 @@ Funding is the volatile second source. Over the backtest window its median day w
 
 One Anchor program, `keystone_finance`, implements the ksUSD vault end to end: one state struct (`Vault`), one share token (ksUSD).
 
+The program is Rust. The TypeScript is the keeper bot that runs it, plus the tests, the mainnet-fork harness and the backtest.
+
 ```
 ┌──────────────────────────────────────────────────────────┐
 │                        ksUSD vault                       │
