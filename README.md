@@ -1,6 +1,6 @@
 # Keystone Finance
 
-ksUSD, a Solana vault: jitoSOL staking yield with SOL's price hedged by a Phoenix SOL-PERP short, parked in Kamino USDC lending when the hedge doesn't pay.
+ksUSD, a Solana vault: jitoSOL staking yield with SOL's price hedged by a Phoenix SOL-PERP short, parked in Kamino USDC lending when the hedge doesn't pay. The vault is an Anchor program in Rust; the keeper bot that runs it is TypeScript.
 
 **Keystone has shut down.** It never launched and never held user funds. The program is unaudited and was never deployed to mainnet.
 
