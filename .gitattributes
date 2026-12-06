@@ -1,0 +1,15 @@
+# GitHub's language bar counts the code that runs: the program in programs/
+# and the keeper in scripts/keeper + scripts/lib. Tests, the fork harness, the
+# backtest and one-off deploy/ops scripts stay in the repo but are not counted.
+tests/**                      -linguist-detectable
+scripts/fork/**               -linguist-detectable
+scripts/simulations/**        -linguist-detectable
+scripts/devnet/**             -linguist-detectable
+scripts/mainnet/**            -linguist-detectable
+scripts/phoenix/**            -linguist-detectable
+scripts/onboard/**            -linguist-detectable
+scripts/lib/phoenix-book.ts   -linguist-detectable
+scripts/derive-pyth.mjs       -linguist-detectable
+
+# The whitepaper and memo sources are documentation.
+gitbook/**                    linguist-documentation
