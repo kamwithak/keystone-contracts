@@ -1,5 +1,7 @@
 # Keystone Finance
 
+ksUSD, a Solana vault: jitoSOL staking yield with SOL's price hedged by a Phoenix SOL-PERP short, parked in Kamino USDC lending when the hedge doesn't pay.
+
 **Keystone has shut down.** It never launched and never held user funds. The program is unaudited and was never deployed to mainnet.
 
 It ran on devnet, and both modes are tested end to end against cloned mainnet state. The web app is in [keystone-frontend](https://github.com/kamwithak/keystone-frontend).
