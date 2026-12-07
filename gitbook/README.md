@@ -1,7 +1,7 @@
 # Introduction
 
 {% hint style="warning" %}
-**Keystone has shut down.** It never launched and never held user funds. These docs stay up as a reference.
+**Keystone was shut down.** It never launched and never held user funds. These docs stay up as a reference.
 {% endhint %}
 
 **ksUSD turns SOL staking into dollar yield.** It is a vault share, not a pegged dollar — the price floats with what the vault holds.
