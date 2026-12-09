@@ -4,7 +4,7 @@
     "name": "keystone_finance",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "Keystone Finance — ksUSD vault. Phoenix perp basis + jitoSOL staking + Kamino lending."
+    "description": "The ksUSD vault: jitoSOL staking yield, hedged with a Phoenix SOL-PERP short"
   },
   "instructions": [
     {
@@ -383,8 +383,7 @@
         {
           "name": "sol_oracle",
           "docs": [
-            "perp fill price against the mark (PHX1); the buy-back is the leg an",
-            "unbounded caller could otherwise execute at any price the book offers."
+            "buy-back against the mark."
           ]
         },
         {
@@ -654,8 +653,7 @@
         {
           "name": "sol_oracle",
           "docs": [
-            "perp fill price against the mark (PHX1); the buy-back is the leg an",
-            "unbounded caller could otherwise execute at any price the book offers."
+            "buy-back against the mark, since anyone may call this."
           ]
         },
         {
@@ -898,7 +896,7 @@
         {
           "name": "perp_asset_map",
           "docs": [
-            "so the order path can pin it (PHX2); not derivable from seeds."
+            "order path can pin it; it cannot be derived from seeds."
           ]
         },
         {
@@ -4131,10 +4129,8 @@
           {
             "name": "jito_stake_pool",
             "docs": [
-              "Pyth jitoSOL/SOL **redemption-rate** account (`Crypto.JITOSOL/SOL.RR`).",
-              "The depeg baseline. Required because jitoSOL appreciates against SOL, so",
-              "a fixed 1.0 baseline makes the threshold meaningless (see",
-              "`oracle::check_jitosol_depeg`)."
+              "Jito's stake pool account, which gives jitoSOL's redemption rate in SOL:",
+              "the baseline for the depeg check (see `oracle::check_jitosol_depeg`)."
             ],
             "type": "pubkey"
           },
@@ -4253,17 +4249,10 @@
               "Raw-USDC floor, bps of effective NAV. The slice of the buffer that must",
               "stay unlent so `withdraw_instant` can pay without a Kamino CPI.",
               "",
-              "The buffer used to be held entirely as raw USDC, which meant ~10% of NAV",
-              "earned nothing in both modes — a drag the backtest never modelled,",
-              "because it splits NAV two ways (margin / basis) with no buffer leg at",
-              "all. Kamino cTokens redeem on demand, so the buffer can earn the lending",
-              "rate and still back redemption; only the instant tranche needs to be raw.",
-              "",
-              "Splitting it here rather than adding an unlend CPI to `withdraw_instant`",
-              "is deliberate: it keeps Kamino's liquidity and pause state off the",
-              "hottest user-facing instruction, and keeps that instruction's account",
-              "list unchanged. Redemptions past the raw tranche fall to the existing",
-              "queue, which is already the documented behaviour.",
+              "The rest is lent on Kamino, where it can be redeemed on demand, so it backs",
+              "withdrawals and still earns. `withdraw_instant` does not redeem from Kamino",
+              "itself, which keeps Kamino's liquidity and pause state out of the",
+              "instruction users rely on most. Anything larger goes through the queue.",
               "",
               "Invariant: `instant_buffer_bps <= liquidity_buffer_bps`."
             ],
@@ -4384,8 +4373,7 @@
             "name": "max_position_base_lots",
             "docs": [
               "Absolute cap on the perp short size (base lots) a single `open_position`",
-              "may establish. `0` = disabled. Layout-free single-venue concentration",
-              "guard enforced in `open_position` for v1."
+              "may establish. `0` = disabled."
             ],
             "type": "u64"
           },
@@ -4395,25 +4383,12 @@
               "Minimum Phoenix margin as bps of the capital deployed by a single",
               "`open_position` — i.e. `margin_usdc >= usdc_amount * min_margin_bps / 1e4`.",
               "",
-              "Bounds LEVERAGE, which `max_position_base_lots` does not: that caps",
-              "absolute size, but nothing previously tied `margin_usdc` to anything",
-              "except `margin_usdc <= usdc_amount`, so a buggy or compromised keeper",
-              "could post token margin against a full-size short.",
+              "Bounds leverage, which `max_position_base_lots` does not: without it a",
+              "keeper could post token margin against a full-size short.",
               "",
-              "The design deploys `usdc_amount`, of which `usdc_amount - margin_usdc`",
-              "buys the unlevered jitoSOL spot leg and the short is sized delta-neutral",
-              "against it. Notional therefore tracks the spot leg, and effective",
-              "leverage is `(usdc_amount - margin_usdc) / margin_usdc`. So this single",
-              "ratio bounds leverage without the program needing Phoenix's lot size:",
-              "900 bps (9%)  -> <= ~10.1x   (the v1 target)",
-              "1000 bps (10%) -> <= 9x",
-              "",
-              "`0` = disabled (pre-Phoenix vaults). Set it before enabling the perp leg.",
-              "",
-              "Residual, deliberately not closed here: this bounds margin against",
-              "deployed capital, not against the short's size. Binding those two",
-              "requires the market's base-lot size, which the program does not read.",
-              "`max_position_base_lots` is the backstop for over-sizing."
+              "The rest of `usdc_amount` buys the jitoSOL the short is sized against, so",
+              "leverage is `(usdc_amount - margin_usdc) / margin_usdc`. 900 bps is at most",
+              "about 10.1x. `0` = disabled."
             ],
             "type": "u16"
           },
@@ -4549,11 +4524,8 @@
           {
             "name": "client_order_seq",
             "docs": [
-              "Monotonic `client_order_id` for venue orders.",
-              "",
-              "Every call site used to pass `now as u128`, so two orders in the same",
-              "second collided — which a resize can do, since it may place an order in",
-              "the same second as a close."
+              "Next `client_order_id` for venue orders. A counter rather than a timestamp,",
+              "since two orders can land in the same second."
             ],
             "type": "u64"
           },
@@ -4562,11 +4534,8 @@
             "docs": [
               "Phoenix's perp asset map for `phoenix_market`, pinned at `enable_phoenix`.",
               "",
-              "Every other account in the order path is pinned — trader, market, global",
-              "config, spline — and this was the one gap (PHX2). It is not derivable: it",
-              "comes from Phoenix's own exchange snapshot, so it has to be recorded.",
-              "`emergency_close` is permissionless, which is what makes an unpinned",
-              "account in that path worth closing rather than documenting."
+              "It cannot be derived, so it has to be recorded. `emergency_close` is open to",
+              "anyone, so every account in the order path has to be pinned."
             ],
             "type": "pubkey"
           }

@@ -74,7 +74,7 @@ pub struct OpenPosition<'info> {
     /// CHECK: SOL-PERP orderbook (market) — pinned via vault state.
     #[account(mut, address = vault.phoenix_market @ KsusdError::InvalidParams)]
     pub phoenix_market: UncheckedAccount<'info>,
-    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix` (PHX2).
+    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix`.
     #[account(mut, address = vault.phoenix_perp_asset_map @ KsusdError::InvalidParams)]
     pub perp_asset_map: UncheckedAccount<'info>,
     /// CHECK: Phoenix global vault (per canonical mint) — PDA ["vault", mint].
@@ -199,10 +199,8 @@ pub fn handler<'info>(
         KsusdError::FundingThresholdNotMet
     );
 
-    // Buffer guard: can't spend below either buffer rule. Counts lent USDC
-    // toward the total buffer, so lending the non-instant tranche doesn't
-    // starve deployment. Identical to the old `idle - liquidity_buffer_target()`
-    // whenever nothing is lent.
+    // Cannot spend below either buffer. Lent USDC counts toward the total one, so
+    // lending the rest of the buffer does not stop the vault from hedging.
     let idle = ctx.accounts.vault_usdc_account.amount;
     let max_spendable = ctx.accounts.vault.spendable_idle_usdc(idle);
     require!(usdc_amount <= max_spendable, KsusdError::LendingBreachesBuffer);
@@ -214,7 +212,7 @@ pub fn handler<'info>(
     // signer for invoke_signed — it cannot be one on the outer transaction.
     let vault_key = ctx.accounts.vault.key();
 
-    // Pin the ancillary Phoenix/Ember custody accounts before any CPI (F7).
+    // Pin the ancillary Phoenix/Ember custody accounts before any CPI.
     phoenix_cpi::require_pinned_ancillary(
         &ctx.accounts.ember_state.key(),
         &ctx.accounts.ember_vault.key(),
@@ -236,8 +234,7 @@ pub fn handler<'info>(
     // 1. Swap the spot-leg portion USDC → jitoSOL.
     let swap_usdc = usdc_amount.saturating_sub(margin_usdc);
     let jitosol_before = ctx.accounts.vault_jitosol_account.amount;
-    // A spot-leg budget with no route used to skip the swap silently, leaving
-    // the short below with nothing behind it.
+    // Without a route there would be no jitoSOL behind the short below.
     require!(
         swap_usdc == 0 || !jupiter_swap_data.is_empty(),
         KsusdError::JupiterSwapFailed
@@ -268,11 +265,8 @@ pub fn handler<'info>(
             .min(u64::MAX as u128) as u64;
         let min_out = min_jitosol_out.max(oracle_floor);
 
-        // Bound the source-side spend (F8): `require_min_received` only checks
-        // the destination rose by ≥ floor; nothing stops a keeper-supplied route
-        // from spending more USDC than the intended `swap_usdc`. Snapshot the
-        // USDC ATA and assert we spent at most `swap_usdc`, so the swap can't
-        // over-convert the buffer / break delta-neutrality.
+        // Bound what the swap spends. `require_min_received` only checks what came
+        // in, so a route could still take more USDC than intended.
         let usdc_before_swap = ctx.accounts.vault_usdc_account.amount;
         jupiter_swap::route_swap(
             &ctx.accounts.jupiter_program.to_account_info(),
@@ -368,21 +362,13 @@ pub fn handler<'info>(
         signer_seeds,
     )?;
 
-    // 5. Read back the REALIZED short before recording anything (finding F10).
+    // 5. Read back the short that was actually filled.
     //
-    // `place_market_order` is an IOC against a book the capacity work measures
-    // in the hundreds of thousands of dollars. A thin book fills part of the
-    // order and returns Ok. Recording the REQUESTED size would then leave the
-    // vault believing it is hedged when it is only partly hedged — a silent
-    // naked long on the jitoSOL leg we just bought in full, in the one mode
-    // that carries price risk. It also corrupts the exit: `close_position` and
-    // `emergency_close` both size their reduce-only order off
-    // `position_base_amount`, so an overstated figure means the unwind asks for
-    // lots that were never opened.
-    //
-    // `min_base_lots_to_fill` is the keeper's own floor and Phoenix enforces it,
-    // but it is keeper-supplied and can legitimately be 0. This is the on-chain
-    // backstop that does not depend on the keeper getting that argument right.
+    // A thin book can fill part of an order and still return Ok. Recording the
+    // size asked for would leave the vault believing it was hedged with part of its
+    // jitoSOL exposed, and a later close would ask for lots that never opened.
+    // `min_base_lots_to_fill` comes from the keeper and may be 0, so this check
+    // does not depend on it.
     let (base_lots_after, quote_entry_after) = {
         let trader_data = ctx.accounts.phoenix_trader.try_borrow_data()?;
         phoenix_cpi::read_trader_position(
@@ -391,9 +377,7 @@ pub fn handler<'info>(
         )
     };
 
-    // And what it filled AT. `min_quote_lots_to_fill` above is keeper-supplied
-    // and may legitimately be 0, so this is the program's own price bound
-    // (audit finding PHX1).
+    // And the program's own bound on the price it filled at.
     phoenix_cpi::assert_fill_price_within(
         base_lots_before,
         quote_entry_before,

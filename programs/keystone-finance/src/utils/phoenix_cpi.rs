@@ -109,12 +109,10 @@ pub fn spline_pda(market: &Pubkey) -> (Pubkey, u8) {
     Pubkey::find_program_address(&[b"spline", market.as_ref()], &phoenix_program_id())
 }
 
-/// Pin the ancillary Phoenix/Ember accounts that the instruction structs pass as
-/// bare `UncheckedAccount`s (audit finding F7). Without this, fund-custody safety
-/// rests entirely on Phoenix/Ember re-deriving their own PDAs — verify here
-/// instead, especially since `emergency_close` is permissionless. Each account is
-/// re-derived from its known seeds (using the vault-pinned `canonical_mint` /
-/// `market`) and the hardcoded log-authority constant.
+/// Check the Phoenix and Ember accounts that instructions take as bare
+/// `UncheckedAccount`s. Each is derived again from its seeds here, so that custody
+/// does not rest on Phoenix and Ember doing it, least of all in
+/// `emergency_close`, which anyone may call.
 #[allow(clippy::too_many_arguments)]
 /// The order-only subset of [`require_pinned_ancillary`].
 ///
@@ -545,18 +543,10 @@ pub fn read_trader_base_lots(trader_data: &[u8], asset_id: u64) -> i64 {
 
 /// Byte offset of the position's signed quote balance, WITHIN a posmap entry.
 ///
-/// Measured, not guessed. `scripts/fork/trader-layout-probe.ts` opened real
-/// shorts on a mainnet fork and diffed the account word by word. One fill was
-/// not enough to identify it: at 1 lot the field read 957,300, and
-/// `0.01 SOL x $95.73 x 1e6` and `$95.73 x 1e4` are the same number — a size and
-/// a price are indistinguishable at size one. Re-opening at 7 lots read
-/// 6,650,700, so it scales with SIZE and is a notional, not an entry price.
-///
-/// The confirmation is that marking each fill against the Pyth price of the
-/// moment reproduces the venue's own slippage to the basis point: +16 bps of
-/// unrealized PnL on the 1-lot fill, which printed 16 bps above the mark, and
-/// -59 bps on the 7-lot, which walked deeper into the book. A misread field
-/// would not reproduce the book's behaviour.
+/// Not documented by Phoenix. Worked out on a mainnet fork by opening shorts of
+/// 1 and 7 lots and comparing the account: the field scales with size, so it is
+/// the position's notional and not its entry price. Marking each fill with it
+/// reproduces the slippage that fill paid, to the basis point.
 const POSMAP_QUOTE_ENTRY_OFFSET: usize = 16;
 
 /// Signed base lots AND the position's quote balance, for one asset.
@@ -595,11 +585,11 @@ pub fn read_trader_position(trader_data: &[u8], asset_id: u64) -> (i64, i64) {
 
 /// Assert a realized fill sits within `max_slippage_bps` of the oracle mark.
 ///
-/// Audit finding PHX1. Phoenix's IOC packet *can* carry a price limit, but
-/// expressing one needs the market's tick and quote-lot size, which this program
-/// deliberately does not read. So the bound is asserted after the fact, from the
-/// position delta the trader account already records, off data `attest_nav` is
-/// already trusted to value NAV from.
+/// The keeper's own minimums may be 0, and `emergency_close` can be called by
+/// anyone, so the program needs a bound of its own. Phoenix's order can carry a
+/// price limit, but only in units of the market's tick size, which the program
+/// does not read. So this checks after the fact, from the change in the trader
+/// account.
 ///
 /// `quote_entry` is the position's signed quote balance: selling base credits
 /// it, buying base debits it. A fill's implied notional is therefore the change
@@ -669,8 +659,7 @@ pub fn read_trader_quote_collateral(trader_data: &[u8]) -> i64 {
 mod trader_layout_tests {
     use super::*;
 
-    /// A real Phoenix trader account, written by a real `register_trader` CPI on
-    /// the mainnet fork and kept at `scripts/fork/fixtures/trader-enabled.json`.
+    /// A real Phoenix trader account, written by `register_trader` on a mainnet fork.
     const REAL_TRADER_LEN: usize = 5_360;
     const REAL_TRADER_CAPACITY: usize = 128;
 
@@ -678,10 +667,8 @@ mod trader_layout_tests {
     /// `entries_offset + capacity * stride` must land exactly on the account
     /// length. Checked against the real 5,360-byte account: 240 + 128*40 = 5360.
     ///
-    /// This is what pins `TRADER_POSMAP_ENTRIES_OFFSET` and
-    /// `TRADER_POSMAP_STRIDE` to something other than a guess — `open_position`
-    /// reads the realized fill through them (finding F10), and a wrong stride
-    /// would silently return 0 for every asset.
+    /// `open_position` reads its fill through these offsets, and a wrong stride would
+    /// silently read 0 for every asset.
     #[test]
     fn posmap_geometry_matches_a_real_trader_account() {
         assert_eq!(

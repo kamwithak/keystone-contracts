@@ -55,9 +55,8 @@ pub struct AttestNav<'info> {
     pub jitosol_oracle: UncheckedAccount<'info>,
 
     // ─── The perp leg, read directly ─────────────────────────────────────────
-    // These turn the sanity band from a +/-50% guess into an actual check. The
-    // keeper used to be trusted for the entire position-side value; now the
-    // program reads it off the venue and only accepts a NAV that agrees.
+    // The program reads the position off the venue itself, so a NAV that
+    // disagrees with it is rejected.
     /// CHECK: the vault's Phoenix trader — pinned via vault state.
     #[account(address = vault.phoenix_trader @ KsusdError::InvalidParams)]
     pub phoenix_trader: UncheckedAccount<'info>,
@@ -94,11 +93,8 @@ pub fn handler(ctx: Context<AttestNav>, new_nav_usdc: u64) -> Result<()> {
     let elapsed = now.saturating_sub(vault.last_nav_attest_ts);
     if prev_nav > 0 {
         if elapsed == 0 {
-            // Same-slot re-attestation: no time has passed, so the per-hour
-            // cap would be zero. Rather than skip the cap (which would let a
-            // keeper bounce NAV uncapped within one slot to game share price
-            // around a deposit/withdraw — audit pass-2 finding), forbid any
-            // change. To move NAV the keeper must wait for the next slot.
+            // No time has passed, so the hourly cap is zero. Skipping the cap here
+            // would let a keeper bounce NAV around a deposit within one slot.
             require!(new_nav_usdc == prev_nav, KsusdError::NavChangeExceedsCap);
         } else {
             let max_bps_window = (vault.max_nav_change_bps_per_hour as u128)
@@ -245,8 +241,8 @@ pub fn handler(ctx: Context<AttestNav>, new_nav_usdc: u64) -> Result<()> {
     vault.cached_nav_usdc = new_nav_usdc;
     vault.last_nav_attest_ts = now;
 
-    // Crystallize perf fees on the new price before recomputing the share price /
-    // peak, so the HWM stays caught up between deposits (audit finding F3).
+    // Accrue fees on the new price before reading it for the peak, so that the
+    // high-water mark is never behind when someone deposits.
     vault.accrue_perf_fees(Clock::get()?.unix_timestamp);
 
     let price = vault.share_price_1e9();

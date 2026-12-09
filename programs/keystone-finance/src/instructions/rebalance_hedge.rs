@@ -66,7 +66,7 @@ pub struct RebalanceHedge<'info> {
     /// CHECK: SOL-PERP orderbook — pinned via vault state.
     #[account(mut, address = vault.phoenix_market @ KsusdError::InvalidParams)]
     pub phoenix_market: UncheckedAccount<'info>,
-    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix` (PHX2).
+    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix`.
     #[account(mut, address = vault.phoenix_perp_asset_map @ KsusdError::InvalidParams)]
     pub perp_asset_map: UncheckedAccount<'info>,
     /// CHECK: spline collection — PDA ["spline", market].
@@ -245,8 +245,7 @@ pub fn handler<'info>(
         phoenix_cpi::read_trader_position(&trader_data, ctx.accounts.vault.phoenix_perp_asset_id)
     };
 
-    // The program's own price bound on the fill (PHX1). The keeper's
-    // `min_*_lots_to_fill` may legitimately be 0; this does not depend on it.
+    // The program's own bound on the price it filled at.
     phoenix_cpi::assert_fill_price_within(
         current_signed,
         quote_entry_before,

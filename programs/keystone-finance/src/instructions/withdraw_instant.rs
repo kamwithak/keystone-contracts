@@ -62,8 +62,8 @@ pub struct WithdrawInstant<'info> {
 }
 
 const MAX_NAV_STALENESS_SECONDS: i64 = 30 * 60;
-/// While paused, instant redemptions stay open (whitepaper promise) but demand a
-/// much fresher NAV, so a paused vault can't pay out at a stale pre-shock mark.
+/// While paused, instant withdrawals stay open but need a much fresher NAV, so
+/// that nobody is paid at a price from before whatever caused the pause.
 const PAUSED_NAV_STALENESS_SECONDS: i64 = 5 * 60;
 
 pub fn handler(ctx: Context<WithdrawInstant>, shares: u64) -> Result<()> {

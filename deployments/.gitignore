@@ -1,4 +1,0 @@
-# Deploy records (mainnet-*.json) ARE tracked — they're the audit trail.
-# Logs and buffer keypairs are not.
-logs/
-buffers/

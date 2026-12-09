@@ -58,10 +58,9 @@ pub fn handler(ctx: Context<ClaimWindDown>, shares: u64) -> Result<()> {
     );
     require!(vault.total_shares > 0, KsusdError::InsufficientShares);
 
-    // Use effective_nav (cached − queue_pending) so the pro-rata pot excludes
-    // USDC already locked for queued withdrawals. Using `cached_nav_usdc`
-    // directly here over-credits early claimants when wind-down is entered with
-    // non-zero pending, stranding later claimants. (Audit M-H finding.)
+    // Effective NAV, so the pot leaves out USDC already owed to the withdrawal
+    // queue. With `cached_nav_usdc` the first to claim would be overpaid and the
+    // last would find nothing left.
     let basis = vault.effective_nav_usdc();
     let usdc_owed = (basis as u128)
         .checked_mul(shares as u128)

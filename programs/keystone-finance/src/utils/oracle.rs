@@ -40,27 +40,19 @@ const PRICE_UPDATE_V2_DISCRIMINATOR: [u8; 8] = [0x22, 0xf1, 0x23, 0x63, 0x9d, 0x
 /// Max age (seconds) for a price used to VALUE the book: `attest_nav`'s ±50%
 /// sanity band, and the jitoSOL leg's mark in `open_position` / `close_position`.
 ///
-/// Sized to the sponsored jitoSOL/USD feed's measured cadence. That account
-/// (`AxaxyeDT…`) is written roughly ONCE AN HOUR, not once a minute — verified
-/// 2026-08-21 by polling it for 35 minutes while `publish_time` never moved and
-/// SOL/USD refreshed every ~20-60s. Under the old single 300s bound every
-/// `attest_nav`, `open_position` and `close_position` would have reverted
-/// `StaleOracle` roughly 95% of the time on mainnet.
+/// An hour, because Pyth's own jitoSOL/USD account is sometimes written only once
+/// an hour, while SOL/USD refreshes within a minute.
 ///
-/// An hour-old mark is harmless for these uses: they are a ±50% band and a
-/// position-sizing input, not a threshold decision. The tight bound below is
-/// what protects the one comparison that IS a threshold decision.
+/// That is close enough for these uses, a wide band and a position size. The
+/// depeg check below is a threshold decision and has a tighter bound.
 pub const MAX_ORACLE_AGE_VALUATION: i64 = 3_600;
 
 /// Max age (seconds) for a price feeding the DEPEG comparison, which fires on a
 /// 5% difference and must never run on an old mark.
 ///
-/// The keeper keeps this satisfiable by refreshing the canonical account itself
-/// — `update_price_feed` on the push-oracle program takes only a payer signer,
-/// so it is permissionless (`scripts/lib/pyth.ts`). When it is NOT satisfiable
-/// the guard is skipped, never faked: `settle` already treats an unreadable
-/// oracle as "no opinion" rather than latching a pause (audit finding F5), and
-/// `open_position` refuses to enter at all.
+/// Anyone may refresh the price account, and the keeper does. When the price is
+/// too old the guard is skipped, never guessed: `settle` carries on without it,
+/// and `open_position` refuses to open.
 pub const MAX_ORACLE_AGE_DEPEG: i64 = 300;
 
 /// Max gap between the two feeds' publish times in the depeg comparison.
@@ -99,11 +91,8 @@ pub const SPL_STAKE_POOL_PROGRAM_ID: Pubkey =
 /// Jito stake pool account (mainnet). The authoritative source of the
 /// jitoSOL/SOL redemption rate: `total_lamports / pool_token_supply`.
 ///
-/// Read directly rather than via Pyth's `Crypto.JITOSOL/SOL.RR` feed, which
-/// exists in Hermes but has **no sponsored on-chain account** — using it would
-/// force every `settle` caller to post a price update first, and `settle` is
-/// permissionless. The pool is what Pyth derives that feed from anyway; read
-/// live 2026-08-05 the two agreed to 9 decimal places (1.294228268).
+/// Read directly, because Pyth's feed for the same rate has no on-chain account of
+/// its own. Using it would make every caller of `settle` post a price first.
 pub const JITO_STAKE_POOL: Pubkey =
     pubkey!("Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb");
 
@@ -118,10 +107,8 @@ const SP_POOL_TOKEN_SUPPLY_OFFSET: usize = 266;
 /// time comes back so the depeg path can also bound the SKEW between its two
 /// feeds.
 ///
-/// There is one implementation. There used to be a devnet stub returning a flat
-/// $100/$108, and under it this function was never called at all — which is how
-/// a total failure of the real reader survived a green perp round-trip for
-/// months. A build that cannot read a price is not a build worth having.
+/// There is one implementation and no stub for tests, so a build that cannot
+/// read a real account fails every test that needs a price.
 fn read_price_at(
     oracle_account: &AccountInfo,
     expected_feed_id: &[u8; 32],
@@ -143,15 +130,10 @@ fn read_price_at(
 
     // `deserialize`, NOT `try_from_slice`.
     //
-    // borsh 0.10's `try_from_slice` errors unless it consumes the whole input,
-    // and a real PriceUpdateV2 account never lets it. Anchor sizes the account
-    // for the LARGEST `verification_level` variant — `Partial { num_signatures:
-    // u8 }`, two bytes — while every account Pyth actually publishes is `Full`,
-    // which borsh writes as one. So the account is 134 bytes and holds 133 of
-    // struct, and `try_from_slice` rejected all of them with "Not all bytes
-    // read". Under `--features devnet` the stub reader hid this; the mainnet
-    // build could not read a single Pyth account. `pyth_layout_tests` below
-    // pins the real bytes so this cannot regress.
+    // Anchor sizes the account for the largest `verification_level`, which is two
+    // bytes, while every account Pyth publishes uses the one-byte variant. That
+    // leaves a byte over, and `try_from_slice` rejects any input it does not
+    // consume. `pyth_layout_tests` pins the real bytes.
     let price_update = PriceUpdateV2::deserialize(&mut &data[8..])
         .map_err(|_| KsusdError::StaleOracle)?;
 
@@ -239,17 +221,13 @@ pub fn read_jitosol_usd_1e8(oracle_account: &AccountInfo) -> Result<u64> {
 /// Read jitoSOL/USD (1e8 scale) at the TIGHT bound, for deriving an execution
 /// floor on a swap that is about to happen.
 ///
-/// A floor is `expected × (1 − max_swap_slippage_bps)`, and 50 bps is the
-/// configured budget. That budget is for market impact — it cannot also absorb
-/// the gap between an old mark and the price the AMM is quoting right now. A
-/// mark an hour behind a market that moved 1% blows the whole budget, and the
-/// swap fails `SlippageExceeded`: a true statement about the floor, and a
-/// completely misleading one about what went wrong.
+/// The floor allows 50 bps, which is meant for the swap's own price impact. An old
+/// mark in a market that has moved would use all of it up, and the swap would
+/// fail as `SlippageExceeded` for a reason that has nothing to do with slippage.
 ///
-/// So entry reads at the depeg bound and fails `StaleOracle` instead. Opening a
-/// position is optional and can wait for the keeper's next feed refresh; the
-/// EXIT paths (`close_position`, `emergency_close`) deliberately keep the loose
-/// bound, because an unreadable oracle must never be the reason a vault cannot
+/// So opening reads at the tight bound and fails as `StaleOracle` instead: it can
+/// wait for a fresh price. Closing keeps the loose bound, because an old price
+/// must never be the reason a vault cannot
 /// unwind.
 pub fn read_jitosol_usd_1e8_for_execution(oracle_account: &AccountInfo) -> Result<u64> {
     Ok(read_price_at(oracle_account, &JITOSOL_USD_FEED_ID, MAX_ORACLE_AGE_DEPEG)?.0)
@@ -307,10 +285,8 @@ pub fn jitosol_sol_ratio_1e9(jitosol_usd_1e8: u64, sol_usd_1e8: u64) -> Result<u
 
 /// Returns `Ok(true)` if jitoSOL has genuinely depegged (ratio below
 /// `1.0 − depeg_bps`), `Ok(false)` if it's healthy, and `Err(..)` only when the
-/// oracle itself is unreadable (stale, wide confidence, bad data). This lets
-/// callers distinguish "the asset broke" from "we can't read the price right
-/// now" — critical for the permissionless `settle` crank, which must NOT
-/// latch a global pause on transient oracle noise (audit finding F5).
+/// oracle itself is unreadable. `settle` is open to anyone and must not pause the
+/// vault on the last of those.
 pub fn check_jitosol_depeg(
     jitosol_oracle: &AccountInfo,
     sol_oracle: &AccountInfo,
@@ -327,16 +303,9 @@ pub fn check_jitosol_depeg(
 
     // Measure the discount against the REDEMPTION RATE, not against 1.0.
     //
-    // jitoSOL accrues staking rewards, so its fair value in SOL is above 1.0 and
-    // climbs every epoch — 1.294 as of Aug 2026. The old form compared the market
-    // ratio to `1.0 - depeg_bps`, which meant `lst_depeg_bps = 500`, documented
-    // everywhere as a 5% trigger, actually required a **26.6% collapse** from fair
-    // value. Worse, it decayed: at ~7%/yr accrual the same parameter needed 31%
-    // after a year and 40% after three. The guard could not have fired on the
-    // liquidity depeg it exists to catch.
-    //
-    // Against the redemption rate the threshold means what its name says, and
-    // stays correct as the rate climbs.
+    // jitoSOL earns staking rewards, so its fair value in SOL is above 1.0 and
+    // climbs every epoch. Against 1.0, a setting of 5% would need a fall of more
+    // than 25% to fire, and more every year.
     let rr_1e9 = read_jitosol_sol_rr_1e9(jitosol_sol_rr_oracle)?;
     is_depegged(market_1e9, rr_1e9, depeg_bps)
 }
@@ -375,8 +344,7 @@ mod depeg_tests {
 
     #[test]
     fn a_five_percent_discount_trips_a_five_percent_threshold() {
-        // The whole point. Under the old fixed-1.0 baseline this returned false,
-        // because 1.294 x 0.95 = 1.229 is still far above the 0.95 floor it used.
+        // Against a baseline of 1.0 this would pass, since 1.294 × 0.95 is still 1.229.
         assert!(is_depegged(at_discount(5.1), RR, 500).unwrap());
         assert!(!is_depegged(at_discount(4.9), RR, 500).unwrap());
     }
@@ -395,8 +363,7 @@ mod depeg_tests {
 
     #[test]
     fn the_threshold_holds_as_the_rate_accrues() {
-        // Old behaviour decayed: 26.6% needed at launch, 40% after three years.
-        // A 6% discount must trip a 5% threshold at every rate.
+        // A 6% discount trips a 5% threshold at every rate, however far it has climbed.
         let mut rr = RR;
         for _ in 0..5 {
             assert!(is_depegged((rr as f64 * 0.94) as u64, rr, 500).unwrap());

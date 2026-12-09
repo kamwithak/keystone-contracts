@@ -1,7 +1,8 @@
 [package]
 name = "keystone-finance"
 version = "0.1.0"
-description = "Keystone Finance — ksUSD vault. Phoenix perp basis + jitoSOL staking + Kamino lending."
+description = "The ksUSD vault: jitoSOL staking yield, hedged with a Phoenix SOL-PERP short"
+license = "MIT"
 edition = "2021"
 
 [lib]
@@ -15,8 +16,7 @@ no-log-ix-name = []
 cpi = ["no-entrypoint"]
 default = []
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
-# Pins the devnet test USDC mint instead of mainnet USDC. Soak builds only —
-# deploy-mainnet.sh rejects a binary built with it.
+# Accepts devnet's test USDC instead of mainnet's. Never deploy it to mainnet.
 devnet = []
 
 [dependencies]

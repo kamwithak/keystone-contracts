@@ -1,8 +1,5 @@
-//! Unit tests for the pure NAV / performance-fee accounting on `Vault`.
-//! These exercise `effective_nav_usdc`, `gross_effective_nav_usdc`,
-//! `share_price_1e9`, and `accrue_perf_fees` — the crystallization logic behind
-//! audit findings F1/F2/F3 — with no Solana runtime, so they run under a plain
-//! `cargo test`.
+//! Unit tests for the vault's NAV, share price and fee arithmetic, with no Solana
+//! runtime.
 
 use super::*;
 
@@ -136,8 +133,8 @@ fn accrues_twenty_percent_of_gain_above_hwm() {
 
 #[test]
 fn depositor_above_hwm_is_not_charged_on_prior_gain() {
-    // The phantom-gain bug (F3): a deposit that lands above the HWM must not be
-    // retroactively charged a fee on appreciation that predates it.
+    // A deposit that lands above the high-water mark must not pay for gains made
+    // before it arrived.
     let mut v = tv();
     deposit(&mut v, 1_000_000); // depositor A: 1M shares at $1.00
     // NAV appreciates 20% before B arrives → gross price 1.2.
@@ -353,11 +350,9 @@ fn the_cap_does_not_bind_while_the_vault_keeps_up() {
 
 // ── collect_fees and the high-water mark ───────────────────────────────────
 //
-// `collect_fees` used to re-anchor the HWM to the post-collection gross price.
-// That is correct when collecting at a high, but `pending_perf_fees_usdc`
-// survives a drawdown (only collection zeroes it), so collecting DURING a dip
-// dropped the HWM to the bottom of the dip and re-charged the entire recovery.
-// It now steps the HWM down by the per-share payout instead.
+// Collecting lowers the mark by exactly what was paid out per share. Resetting
+// it to the current price would be wrong in a dip: the mark would drop to the
+// bottom, and holders would pay for the same recovery twice.
 //
 // These mirror the real handler: accrue, pay the fee out of `cached_nav`, zero
 // pending, adjust the HWM.
@@ -528,10 +523,9 @@ fn holding_the_clock_does_not_let_it_run_backwards() {
 
 // ─── Margin ceiling (add_margin) ────────────────────────────────────────────
 //
-// v1 ships one instruction that moves collateral to Phoenix and none that moves
-// it back (see the scope rule in lib.rs), so the guard that matters is the
-// ceiling on how much can go. `add_margin` can't be exercised without a live
-// perp position, so the arithmetic it gates on lives on `Vault` and is pinned
+// One instruction moves collateral to Phoenix and none moves it back off a live
+// position, so what matters is the ceiling on how much can go. That arithmetic
+// lives on `Vault` and is pinned
 // here instead.
 
 #[test]
@@ -572,11 +566,9 @@ fn margin_cap_leaves_room_to_defend_a_position() {
 
 // ─── Two-tier buffer ────────────────────────────────────────────────────────
 //
-// The buffer used to be held entirely as raw USDC, which left ~10% of NAV
-// earning nothing. It is now split: a small raw tranche funds instant
-// redemption, the rest is lent. `spendable_idle_usdc` is what keeps the split
-// honest — lending must not starve deployment, and deployment must not eat the
-// raw tranche.
+// A small raw tranche funds instant withdrawals and the rest of the buffer is
+// lent. `spendable_idle_usdc` keeps the two apart: lending must not stop the
+// vault from hedging, and hedging must not eat the raw tranche.
 
 #[test]
 fn spendable_idle_matches_the_old_rule_when_nothing_is_lent() {
@@ -592,7 +584,7 @@ fn spendable_idle_matches_the_old_rule_when_nothing_is_lent() {
     assert_eq!(
         v.spendable_idle_usdc(idle),
         idle - v.liquidity_buffer_target(),
-        "with nothing lent this must reduce to the old behaviour exactly"
+        "with nothing lent this is just idle USDC less the buffer"
     );
 }
 

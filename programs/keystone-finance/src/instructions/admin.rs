@@ -58,13 +58,9 @@ pub struct ResetPeak<'info> {
 pub fn reset_peak_handler(ctx: Context<ResetPeak>) -> Result<()> {
     let vault = &mut ctx.accounts.vault;
     let current = vault.share_price_1e9();
-    // Only allow re-anchoring the drawdown peak after a *genuine full recovery*
-    // (price back at or above the old peak). Otherwise an admin could walk NAV
-    // down toward `emergency_close_dd_bps`, keep calling `reset_peak` to move the
-    // peak to the lower current price + zero the consecutive-settle counter, and
-    // indefinitely suppress the permissionless emergency-close circuit breaker
-    // that protects shareholders (audit finding F4). At full recovery the peak is
-    // already current, so this only clears the (now irrelevant) dd counter.
+    // The peak may only be reset once the price is back at or above it. Otherwise
+    // an admin could follow a falling NAV down, resetting the peak each time, and
+    // keep the permissionless `emergency_close` from ever arming.
     require!(
         current >= vault.peak_share_price_1e9,
         KsusdError::DrawdownTriggerLatent
@@ -126,7 +122,7 @@ pub struct UpdateParamsArgs {
     pub mint_limit_per_window_usdc: Option<u64>,
 }
 
-// ─── Parameter bounds (audit M finding) ──────────────────────────────────────
+// ─── Parameter bounds ────────────────────────────────────────────────────────
 // Funding thresholds: ±100% APR — wide enough for any real regime, narrow
 // enough to catch typos / unit confusion.
 const FUNDING_THRESHOLD_BPS_MIN: i32 = -10_000;
@@ -170,13 +166,9 @@ pub fn update_params_handler(ctx: Context<UpdateParams>, args: UpdateParamsArgs)
     let vault = &mut ctx.accounts.vault;
     let now = Clock::get()?.unix_timestamp;
 
-    // Settle the fee clock at the OLD parameters before touching anything that
-    // feeds it. Both `perf_fee_bps` and `hurdle_apr_bps` are rates applied to an
-    // elapsed period; changing one without accruing first applies the new rate
-    // RETROACTIVELY to everything since `last_fee_accrual_ts`. Raising the
-    // hurdle from 4% to 12% after a keeper outage would otherwise back-date the
-    // 12% over the whole gap, and bumping `perf_fee_bps` would recharge gains
-    // that were earned under the old rate.
+    // Accrue fees at the current parameters before changing them. Both
+    // `perf_fee_bps` and `hurdle_apr_bps` apply to elapsed time, so a change made
+    // first would reach back over everything since the last accrual.
     if args.perf_fee_bps.is_some() || args.hurdle_apr_bps.is_some() {
         vault.accrue_perf_fees(Clock::get()?.unix_timestamp);
     }
@@ -502,13 +494,10 @@ pub struct CollectFees<'info> {
 pub fn collect_fees_handler(ctx: Context<CollectFees>) -> Result<()> {
     let vault = &mut ctx.accounts.vault;
 
-    // Crystallize any gains up to the current price, then pay out whatever has
-    // accrued. Fees are accrued incrementally in `accrue_perf_fees` (called here
-    // and on every price change), never recomputed as a single
-    // (price − HWM) × total_shares product at collection time — that stale-HWM ×
-    // grown-share-count form over-charged depositors who entered above the HWM
-    // (audit finding F3). `pending_perf_fees_usdc` is already excluded from
-    // `effective_nav`, so paying it out is share-price-neutral.
+    // Accrue up to the current price, then pay out what is owed. Fees are never
+    // worked out here as (price − mark) × all shares, which would charge holders
+    // who arrived above the mark for gains they never had. The amount owed is
+    // already out of `effective_nav`, so paying it does not move the share price.
     vault.accrue_perf_fees(Clock::get()?.unix_timestamp);
     let perf_fee_usdc = vault.pending_perf_fees_usdc;
     if perf_fee_usdc == 0 {

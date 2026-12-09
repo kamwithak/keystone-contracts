@@ -161,10 +161,8 @@ pub fn handler(ctx: Context<Deposit>, usdc_amount: u64) -> Result<()> {
         vault.minted_in_window_usdc = minted;
     }
 
-    // Crystallize performance fees up to the current gross price BEFORE minting.
-    // This advances the HWM to now, so the shares we are about to mint only ever
-    // accrue fees on gains from this entry price up — never on appreciation that
-    // happened before this depositor arrived (audit finding F3).
+    // Accrue fees before minting. This brings the high-water mark up to now, so the
+    // new shares only ever pay for gains made after they arrived.
     vault.accrue_perf_fees(Clock::get()?.unix_timestamp);
 
     let share_price_1e9 = vault.share_price_1e9();

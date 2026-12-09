@@ -1,8 +1,8 @@
-//! Keystone Finance — `ksUSD` vault.
+//! The ksUSD vault.
 //!
-//! `ksUSD` is a carry-backed dollar share token backed by Solana's market
-//! structure (Phoenix perp funding, jitoSOL staking, Kamino lending). Single
-//! vault, three modes (Normal basis / Idle / WindDown).
+//! Holders deposit USDC and receive ksUSD, a share of the vault. The vault holds
+//! jitoSOL for its staking yield and shorts the same amount of SOL on Phoenix, or,
+//! when that does not pay, lends its USDC on Kamino.
 
 use anchor_lang::prelude::*;
 
@@ -88,65 +88,20 @@ pub mod keystone_finance {
         )
     }
 
-    // ATOMIC HEDGING — the property the rest of the design rests on.
+    // Both halves of the hedge move in one transaction. `open_position` buys
+    // jitoSOL on Jupiter and shorts SOL on Phoenix; `close_position` and
+    // `reduce_position` do the reverse. Either all of it lands or none of it does,
+    // and no other transaction can see the vault in between. That is only possible
+    // because Phoenix is an on-chain order book.
     //
-    // Every instruction that changes exposure moves BOTH legs inside a single
-    // transaction. `open_position` swaps USDC->jitoSOL on Jupiter and CPIs a
-    // taker short on Phoenix; `close_position` and `reduce_position` do the
-    // reverse. Either the whole thing lands or the whole thing reverts.
+    // `rebalance_hedge` moves the short alone, because it corrects the jitoSOL
+    // growing in value rather than a trade. It only ever moves the net exposure
+    // toward zero.
     //
-    // The legs are still sequential within the handler, so there is an
-    // intermediate instant where the book is one-sided. What there is not is an
-    // OBSERVABLE one: Solana transactions do not interleave, so no other
-    // transaction — no liquidator, no arbitrageur, no oracle update — can ever
-    // see the vault mid-hedge or act on it. Delta is zero at every point any
-    // other actor can measure it, and a failed leg unwinds the other rather
-    // than stranding it.
-    //
-    // This is only available because Phoenix is an on-chain CLOB. A design that
-    // hedges on a centralised venue has to LEG IN: buy spot, then place the
-    // hedge in a separate system, carrying real directional exposure in
-    // between, with no way to make the pair atomic. That gap is a risk this
-    // vault structurally does not have, and it is why the venue choice is load
-    // bearing rather than incidental.
-    //
-    // `rebalance_hedge` is the deliberate exception, and does not weaken this:
-    // it moves the perp leg alone, because the drift it corrects comes from the
-    // spot leg's SOL value growing rather than from any trade. It moves delta
-    // TOWARD zero, never away from it.
-    //
-    // SCOPE RULE: the program ships what PREVENTS A LOSS. Anything that only
-    // SAVES COST is handled by close+reopen, which the vault performs on its own
-    // — it is parked ~33% of days, so it tears the book down and rebuilds it at
-    // the next mode flip regardless.
-    //
-    // `increase_position` (grow a live short) and `remove_margin` (pull surplus
-    // margin off the venue) were both written and then removed under that rule.
-    // Neither prevented a loss: deposits wait for the next flip, and margin is
-    // never trapped because `close_position` withdraws it in full.
-    //
-    // AMENDED 2026-08-24. Two instructions now resize a live position, and both
-    // earn it under the same rule rather than around it:
-    //
-    //   - `rebalance_hedge` prevents a loss the old reasoning missed. jitoSOL
-    //     appreciates against SOL at the staking rate, so a book left alone
-    //     accumulates unhedged SOL exposure at ~1.6 bps/day. That is not a saved
-    //     cost, it is a growing directional position the product promises not to
-    //     hold — and close+reopen cannot fix it, because the vault is only
-    //     parked ~33% of days and the drift compounds through the other 67%.
-    //
-    //   - `reduce_position` prevents the loss `add_margin` cannot. Once idle
-    //     USDC and the Kamino balance are exhausted there is no other source of
-    //     collateral, and the alternative — selling jitoSOL alone — leaves the
-    //     vault net short into the rally that caused the shortfall.
-    //
-    // The one-directional margin surface survives in spirit: `reduce_position`
-    // only pulls collateral off the venue while proportionally closing the
-    // position it backed, so collateral still never falls on a short that stays
-    // the same size.
-    //
-    // `add_margin` stays: see its module docs for why a fully hedged book still
-    // gets liquidated without it.
+    // Collateral never falls under a short that stays the same size. There is no
+    // instruction to withdraw margin: `close_position` returns all of it, and
+    // `reduce_position` returns a share of it with the part of the position it
+    // closes.
 
     #[allow(clippy::too_many_arguments)]
     pub fn close_position<'info>(

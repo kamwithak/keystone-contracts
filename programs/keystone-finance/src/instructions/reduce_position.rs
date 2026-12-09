@@ -1,27 +1,18 @@
 //! De-lever the position proportionally: buy back part of the short, sell the
 //! matching slice of the spot leg, and route the proceeds.
 //!
-//! ONE PRIMITIVE, TWO JOBS. The vault needs to shrink the position for two
-//! unrelated reasons — to defend margin, and to fund a withdrawal queue larger
-//! than the buffer — and they are the same operation with different
-//! destinations. Building them separately would have meant two instructions
-//! carrying the same Phoenix + Jupiter machinery, and twice the audit surface.
+//! The vault shrinks its position for two reasons, to defend margin and to fund a
+//! withdrawal queue larger than the buffer. They are the same operation with a
+//! different destination for the proceeds.
 //!
-//! WHY BOTH LEGS MOVE TOGETHER. The obvious way to fund margin is to sell
-//! jitoSOL, and it is actively dangerous. The short loses money in a RALLY, so
-//! that is when margin runs short; selling jitoSOL to cover it shrinks the long
-//! leg while the short stays whole, leaving the vault NET SHORT into a rising
-//! market. Losses then compound in exactly the scenario that triggered the
-//! top-up. Reducing both legs by the same fraction keeps delta flat, so this can
-//! never fight `rebalance_hedge`.
+//! Both halves move together. Margin runs short when SOL rallies, because that is
+//! when the short loses, and selling jitoSOL alone to cover it would leave the vault
+//! net short into the rally.
 //!
-//! PERMISSIONLESS WHEN MARGIN IS CRITICAL. `emergency_close` fires on NAV
-//! drawdown — but a hedged book does not lose NAV in a rally, it loses MARGIN
-//! while the offsetting jitoSOL gain sits where Phoenix cannot see it. Nothing
-//! else watches that. Below `hard_margin_floor_bps` anyone may call this, which
-//! is the point: the defence must not depend on the keeper being alive. A
-//! permissionless caller may only route to `Margin` — allowing `Buffer` would
-//! let a stranger repeatedly drain the position into the buffer.
+//! Below `hard_margin_floor_bps` anyone may call this. A rally costs a hedged vault
+//! margin but not NAV, so `emergency_close` never fires, and the defence must not
+//! depend on the keeper being alive. Such a caller may only send the proceeds to
+//! margin, never to the buffer, so it cannot be used to drain the position.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Token, TokenAccount};
@@ -81,7 +72,7 @@ pub struct ReducePosition<'info> {
     /// CHECK: SOL-PERP orderbook — pinned via vault state.
     #[account(mut, address = vault.phoenix_market @ KsusdError::InvalidParams)]
     pub phoenix_market: UncheckedAccount<'info>,
-    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix` (PHX2).
+    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix`.
     #[account(mut, address = vault.phoenix_perp_asset_map @ KsusdError::InvalidParams)]
     pub perp_asset_map: UncheckedAccount<'info>,
     /// CHECK: Phoenix global vault (per canonical mint).
@@ -239,8 +230,7 @@ pub fn handler<'info>(
         phoenix_cpi::read_trader_position(&trader_data, ctx.accounts.vault.phoenix_perp_asset_id)
     };
 
-    // The program's own price bound on the fill (PHX1). The keeper's
-    // `min_*_lots_to_fill` may legitimately be 0; this does not depend on it.
+    // The program's own bound on the price it filled at.
     phoenix_cpi::assert_fill_price_within(
         current_signed,
         quote_entry_before,
@@ -353,10 +343,8 @@ pub fn handler<'info>(
         jupiter_swap::require_min_received(usdc_before, usdc_after, min_out)?;
         usdc_from_spot = usdc_after.saturating_sub(usdc_before);
 
-        // Bound the SOURCE too. `require_min_received` only watches the
-        // destination, so without this a route could sell MORE jitoSOL than the
-        // slice we authorised and still satisfy the floor — un-hedging the book
-        // while looking like a good fill (finding F8, inverted).
+        // Bound what the swap spends as well. A route could otherwise sell more
+        // jitoSOL than this slice and still meet the minimum received.
         let jitosol_spent = jitosol_before.saturating_sub(ctx.accounts.vault_jitosol_account.amount);
         require!(jitosol_spent <= jitosol_to_sell, KsusdError::SlippageExceeded);
         jitosol_sold = jitosol_spent;

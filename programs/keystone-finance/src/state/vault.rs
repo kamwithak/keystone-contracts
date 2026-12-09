@@ -75,10 +75,8 @@ pub struct Vault {
     /// Pyth jitoSOL/USD account. MARKET price — used for NAV and as the
     /// numerator of the depeg check.
     pub jitosol_oracle: Pubkey,
-    /// Pyth jitoSOL/SOL **redemption-rate** account (`Crypto.JITOSOL/SOL.RR`).
-    /// The depeg baseline. Required because jitoSOL appreciates against SOL, so
-    /// a fixed 1.0 baseline makes the threshold meaningless (see
-    /// `oracle::check_jitosol_depeg`).
+    /// Jito's stake pool account, which gives jitoSOL's redemption rate in SOL:
+    /// the baseline for the depeg check (see `oracle::check_jitosol_depeg`).
     pub jito_stake_pool: Pubkey,
     pub oracles_initialized: bool,
     pub _padding_oracles: [u8; 7],
@@ -122,17 +120,10 @@ pub struct Vault {
     /// Raw-USDC floor, bps of effective NAV. The slice of the buffer that must
     /// stay unlent so `withdraw_instant` can pay without a Kamino CPI.
     ///
-    /// The buffer used to be held entirely as raw USDC, which meant ~10% of NAV
-    /// earned nothing in both modes — a drag the backtest never modelled,
-    /// because it splits NAV two ways (margin / basis) with no buffer leg at
-    /// all. Kamino cTokens redeem on demand, so the buffer can earn the lending
-    /// rate and still back redemption; only the instant tranche needs to be raw.
-    ///
-    /// Splitting it here rather than adding an unlend CPI to `withdraw_instant`
-    /// is deliberate: it keeps Kamino's liquidity and pause state off the
-    /// hottest user-facing instruction, and keeps that instruction's account
-    /// list unchanged. Redemptions past the raw tranche fall to the existing
-    /// queue, which is already the documented behaviour.
+    /// The rest is lent on Kamino, where it can be redeemed on demand, so it backs
+    /// withdrawals and still earns. `withdraw_instant` does not redeem from Kamino
+    /// itself, which keeps Kamino's liquidity and pause state out of the
+    /// instruction users rely on most. Anything larger goes through the queue.
     ///
     /// Invariant: `instant_buffer_bps <= liquidity_buffer_bps`.
     pub instant_buffer_bps: u16,
@@ -175,32 +166,18 @@ pub struct Vault {
 
     // ─── Perp-short concentration cap (single-venue mitigation) ──────────────
     /// Absolute cap on the perp short size (base lots) a single `open_position`
-    /// may establish. `0` = disabled. Layout-free single-venue concentration
-    /// guard enforced in `open_position` for v1.
+    /// may establish. `0` = disabled.
     pub max_position_base_lots: u64,
 
     /// Minimum Phoenix margin as bps of the capital deployed by a single
     /// `open_position` — i.e. `margin_usdc >= usdc_amount * min_margin_bps / 1e4`.
     ///
-    /// Bounds LEVERAGE, which `max_position_base_lots` does not: that caps
-    /// absolute size, but nothing previously tied `margin_usdc` to anything
-    /// except `margin_usdc <= usdc_amount`, so a buggy or compromised keeper
-    /// could post token margin against a full-size short.
+    /// Bounds leverage, which `max_position_base_lots` does not: without it a
+    /// keeper could post token margin against a full-size short.
     ///
-    /// The design deploys `usdc_amount`, of which `usdc_amount - margin_usdc`
-    /// buys the unlevered jitoSOL spot leg and the short is sized delta-neutral
-    /// against it. Notional therefore tracks the spot leg, and effective
-    /// leverage is `(usdc_amount - margin_usdc) / margin_usdc`. So this single
-    /// ratio bounds leverage without the program needing Phoenix's lot size:
-    ///   900 bps (9%)  -> <= ~10.1x   (the v1 target)
-    ///   1000 bps (10%) -> <= 9x
-    ///
-    /// `0` = disabled (pre-Phoenix vaults). Set it before enabling the perp leg.
-    ///
-    /// Residual, deliberately not closed here: this bounds margin against
-    /// deployed capital, not against the short's size. Binding those two
-    /// requires the market's base-lot size, which the program does not read.
-    /// `max_position_base_lots` is the backstop for over-sizing.
+    /// The rest of `usdc_amount` buys the jitoSOL the short is sized against, so
+    /// leverage is `(usdc_amount - margin_usdc) / margin_usdc`. 900 bps is at most
+    /// about 10.1x. `0` = disabled.
     pub min_margin_bps: u16,
 
     /// Hurdle rate (bps/yr) the vault must beat before any performance fee is
@@ -291,20 +268,14 @@ pub struct Vault {
     pub mint_window_start_ts: i64,
     pub minted_in_window_usdc: u64,
 
-    /// Monotonic `client_order_id` for venue orders.
-    ///
-    /// Every call site used to pass `now as u128`, so two orders in the same
-    /// second collided — which a resize can do, since it may place an order in
-    /// the same second as a close.
+    /// Next `client_order_id` for venue orders. A counter rather than a timestamp,
+    /// since two orders can land in the same second.
     pub client_order_seq: u64,
 
     /// Phoenix's perp asset map for `phoenix_market`, pinned at `enable_phoenix`.
     ///
-    /// Every other account in the order path is pinned — trader, market, global
-    /// config, spline — and this was the one gap (PHX2). It is not derivable: it
-    /// comes from Phoenix's own exchange snapshot, so it has to be recorded.
-    /// `emergency_close` is permissionless, which is what makes an unpinned
-    /// account in that path worth closing rather than documenting.
+    /// It cannot be derived, so it has to be recorded. `emergency_close` is open to
+    /// anyone, so every account in the order path has to be pinned.
     pub phoenix_perp_asset_map: Pubkey,
 }
 
@@ -355,18 +326,11 @@ impl Vault {
         per_share.min(u64::MAX as u128) as u64
     }
 
-    /// Crystallize performance fees on any gain above the high-water mark, in
-    /// per-price-change increments. Called wherever the price can move (settle,
-    /// attest_nav) and defensively before minting in deposit, so the HWM is
-    /// always caught up to the current gross price *before* new shares enter.
-    /// That is what prevents a fresh depositor from being charged a fee on
-    /// appreciation that happened before they arrived (the phantom-gain bug):
-    /// the fee is reserved into `pending_perf_fees_usdc` on the shares that
-    /// existed during the gain, then the HWM advances, so later-minted shares
-    /// only ever accrue on gains from their own entry price up.
+    /// Set aside the performance fee on any gain above the high-water mark, then
+    /// move the mark up. Called wherever the price can move, and before minting in
+    /// `deposit`, so that new shares never pay for gains made before they arrived.
     ///
-    /// Rounds down (favours shareholders) and clamps so the reserved fee can
-    /// never exceed the gross NAV it is drawn from.
+    /// Rounds down, in holders' favour, and never takes more than gross NAV.
     /// Seconds in a year, for the hurdle ratchet.
     pub const SECONDS_PER_YEAR: u128 = 31_536_000;
 
@@ -411,26 +375,12 @@ impl Vault {
             if (self.hwm_share_price_1e9 as u128) < ceiling {
                 let dt = now.saturating_sub(self.last_fee_accrual_ts).max(0);
 
-                // DON'T RATCHET OVER TINY INTERVALS. The growth term truncates to
-                // whole 1e9-scale units, so a short interval throws away a large
-                // FRACTION of its own increment. `settle` is permissionless, so
-                // the call cadence is not ours to assume — and measured over a
-                // year at a 4% hurdle the delivered ratchet was:
-                //
-                //     1s cadence   78.8% of intended   (truncation dominates)
-                //     10s          97.3%
-                //     1min       101.4%                (compounding dominates)
-                //     1hr+       102.0%
-                //
-                // Under-delivering the hurdle INCREASES fees, so a fast crank was
-                // holder-adverse. Holding the clock back until an hour of unratcheted
-                // time has accumulated keeps the increment large enough that
-                // truncation is under 0.03%, which makes the hurdle independent of
-                // how often anyone cranks. The residual ~2% is compounding, which is
-                // holder-favourable and the more defensible reading of a benchmark.
-                //
-                // Holding the clock also means a clock regression (`now` behind the
-                // stored timestamp) can no longer drag the anchor backwards.
+                // Skip intervals under an hour. The growth is truncated to whole
+                // units, so a short interval loses much of its own increment, and a
+                // smaller hurdle means a larger fee. `settle` is open to anyone, so
+                // without this a fast crank would raise what holders pay. Holding
+                // the clock back until an hour has built up makes the hurdle the
+                // same however often it is called.
                 if dt < Self::HURDLE_MIN_ACCRUAL_SECONDS {
                     advance_hurdle_clock = false;
                 } else {
@@ -477,19 +427,8 @@ impl Vault {
         self.bps_of_effective_nav(self.liquidity_buffer_bps)
     }
 
-    /// The raw-USDC slice of the buffer. Lending may draw idle down to here and
-    /// no further; the remainder of `liquidity_buffer_target()` may sit in
-    /// Kamino.
-    ///
-    /// **Zero means unconfigured, not "lend everything".** This field was carved out of
-    /// reserved space, so any vault initialized before it existed deserializes
-    /// it as 0 — those bytes were zero-filled. Treating 0
-    /// literally would let `lend_idle_usdc` drain the whole buffer into Kamino
-    /// and leave `withdraw_instant` with nothing to pay from, silently breaking
-    /// the instant-redemption promise on upgrade. So 0 falls back to the full
-    /// liquidity buffer, which is exactly the pre-split behaviour: an
-    /// un-migrated vault keeps its entire buffer raw, and setting the field is
-    /// how an admin opts into lending part of it.
+    /// The raw USDC that may never be lent. `instant_buffer_bps` of 0 means there
+    /// is no separate tranche, and the whole liquidity buffer stays raw.
     pub fn instant_buffer_target(&self) -> u64 {
         let bps = if self.instant_buffer_bps == 0 {
             self.liquidity_buffer_bps
@@ -510,8 +449,7 @@ impl Vault {
     /// `usdc_lent_kamino` is tracked principal, so accrued interest makes the
     /// real redeemable value >= what this counts. Conservative on purpose.
     ///
-    /// With nothing lent this reduces to `idle - liquidity_buffer_target()`,
-    /// which is exactly the pre-split behaviour.
+    /// With nothing lent this is `idle - liquidity_buffer_target()`.
     pub fn spendable_idle_usdc(&self, idle: u64) -> u64 {
         let by_instant = idle.saturating_sub(self.instant_buffer_target());
         let total_buffer = (idle as u128).saturating_add(self.usdc_lent_kamino as u128);
@@ -577,11 +515,6 @@ impl Vault {
 
 
     /// Next `client_order_id` for a venue order, bumping the counter.
-    ///
-    /// Every call site used to pass `now as u128`, which is only unique if no
-    /// two orders land in the same second. That was true while the only orders
-    /// were a full open and a full close; it stops being true once a resize can
-    /// trade alongside them. A monotonic counter is unique by construction.
     pub fn next_client_order_id(&mut self) -> u128 {
         self.client_order_seq = self.client_order_seq.wrapping_add(1);
         self.client_order_seq as u128
@@ -637,16 +570,13 @@ mod vault_tests;
 
 // ─── Delta maths ─────────────────────────────────────────────────────────────
 //
-// Extracted as free functions with no `Clock`, no accounts and no `self`, for
-// the same reason `oracle::is_depegged` was (finding G3): the decision is the
-// part worth testing, and burying it in a handler is what let a guard ship that
-// could not fire. Every one of these is exercised by `delta_tests` below.
+// Free functions with no `Clock`, no accounts and no `self`, so the decisions
+// can be tested directly. `delta_tests` below covers each of them.
 
 /// SOL-equivalent (1e9) of a jitoSOL balance, at the stake-pool redemption rate.
 ///
-/// jitoSOL is NOT SOL. It appreciates against it at the staking rate — 1.2975
-/// SOL per jitoSOL as of 2026-08, climbing every epoch. Hedging the token count
-/// one-for-one would leave the book ~23% under-hedged and drifting further.
+/// jitoSOL is worth more than one SOL, and more every epoch. Hedging the token
+/// count one for one would leave about a quarter of the exposure open.
 pub fn jitosol_to_sol_1e9(jitosol_native: u64, rr_1e9: u64) -> u128 {
     (jitosol_native as u128)
         .saturating_mul(rr_1e9 as u128)
@@ -904,8 +834,8 @@ pub fn perp_equity_usdc(
 mod perp_equity_tests {
     use super::*;
 
-    // The captured 7-lot short from `scripts/fork/fixtures/trader-position.json`,
-    // and the Pyth SOL price it was marked against.
+    // A 7-lot short captured from a mainnet fork, and the Pyth SOL price it was
+    // marked against.
     const COLLATERAL: i64 = 9_997_672;
     const QUOTE_ENTRY: i64 = 6_650_700;
     const LOTS: i64 = -7;

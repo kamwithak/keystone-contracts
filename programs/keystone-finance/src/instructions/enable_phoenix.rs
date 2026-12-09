@@ -32,8 +32,8 @@ pub struct EnablePhoenix<'info> {
     /// CHECK: SOL-PERP orderbook (market) account on Phoenix. Pinned on state.
     pub phoenix_market: UncheckedAccount<'info>,
 
-    /// CHECK: Phoenix's perp asset map for this market. Recorded on state here
-    /// so the order path can pin it (PHX2); not derivable from seeds.
+    /// CHECK: Phoenix's perp asset map for this market. Recorded on state so the
+    /// order path can pin it; it cannot be derived from seeds.
     pub perp_asset_map: UncheckedAccount<'info>,
 
     /// CHECK: Phoenix global configuration — pinned to the known prod address.

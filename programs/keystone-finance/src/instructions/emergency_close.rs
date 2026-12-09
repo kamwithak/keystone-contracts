@@ -42,7 +42,7 @@ pub struct EmergencyClose<'info> {
     /// CHECK: SOL-PERP orderbook — pinned via vault state.
     #[account(mut, address = vault.phoenix_market @ KsusdError::InvalidParams)]
     pub phoenix_market: UncheckedAccount<'info>,
-    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix` (PHX2).
+    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix`.
     #[account(mut, address = vault.phoenix_perp_asset_map @ KsusdError::InvalidParams)]
     pub perp_asset_map: UncheckedAccount<'info>,
     /// CHECK: Phoenix global vault.
@@ -70,9 +70,8 @@ pub struct EmergencyClose<'info> {
     /// permissionless, the min-out cannot be caller-supplied.
     #[account(address = vault.jitosol_oracle @ KsusdError::InvalidParams)]
     pub jitosol_oracle: UncheckedAccount<'info>,
-    /// CHECK: Pyth SOL/USD oracle — pinned via vault state. Needed to bound the
-    /// perp fill price against the mark (PHX1); the buy-back is the leg an
-    /// unbounded caller could otherwise execute at any price the book offers.
+    /// CHECK: Pyth SOL/USD oracle — pinned via vault state. Bounds the price of the
+    /// buy-back against the mark, since anyone may call this.
     #[account(address = vault.sol_oracle @ KsusdError::InvalidParams)]
     pub sol_oracle: UncheckedAccount<'info>,
 
@@ -124,9 +123,8 @@ pub fn handler<'info>(
     let vault_key = ctx.accounts.vault.key();
     let position_base = ctx.accounts.vault.position_base_amount;
 
-    // Pin the ancillary Phoenix/Ember custody accounts before any CPI (F7). This
-    // path is permissionless, so account substitution is a real theft surface if
-    // Phoenix/Ember didn't re-derive their own PDAs — verify them here.
+    // Pin the remaining Phoenix and Ember accounts before any CPI. Anyone may call
+    // this, so a substituted account would be a way to steal.
     phoenix_cpi::require_pinned_ancillary(
         &ctx.accounts.ember_state.key(),
         &ctx.accounts.ember_vault.key(),
@@ -144,11 +142,8 @@ pub fn handler<'info>(
 
     // 1. Reduce-only Bid to close the short.
     //
-    // Sized from the VENUE, like the collateral leg below. The size leg used to
-    // trust `vault.position_base_amount` while the margin leg read the trader
-    // account — an odd split, given this is the permissionless escape hatch and
-    // the whole reason the margin leg is chain-truthed is that cached state may
-    // be wrong exactly when this path is needed.
+    // Sized from the venue, like the collateral below: cached state may be wrong
+    // exactly when this path is needed.
     let (venue_lots_before, quote_entry_before) = {
         let trader_data = ctx.accounts.phoenix_trader.try_borrow_data()?;
         phoenix_cpi::read_trader_position(
@@ -280,7 +275,7 @@ pub fn handler<'info>(
         )
     };
 
-    // What it filled AT, bounded by the program rather than the caller (PHX1).
+    // The program's own bound on the price it filled at.
     phoenix_cpi::assert_fill_price_within(
         venue_lots_before,
         quote_entry_before,

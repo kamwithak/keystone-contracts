@@ -87,8 +87,8 @@ pub struct AddMargin<'info> {
     #[account(mut)]
     pub global_vault: UncheckedAccount<'info>,
 
-    // Carried only so `require_pinned_ancillary` can run the same checks the
-    // open/close paths do (F7). Neither CPI below touches them.
+    // Carried only so that `require_pinned_ancillary` can run the checks the open
+    // and close paths do. Neither CPI below touches it.
     /// CHECK: SOL-PERP orderbook — pinned via vault state.
     #[account(address = vault.phoenix_market @ KsusdError::InvalidParams)]
     pub phoenix_market: UncheckedAccount<'info>,
@@ -130,7 +130,7 @@ pub fn handler<'info>(
         KsusdError::MarginExceedsCap
     );
 
-    // Pin the ancillary Phoenix/Ember custody accounts before any CPI (F7).
+    // Pin the ancillary Phoenix/Ember custody accounts before any CPI.
     phoenix_cpi::require_pinned_ancillary(
         &ctx.accounts.ember_state.key(),
         &ctx.accounts.ember_vault.key(),

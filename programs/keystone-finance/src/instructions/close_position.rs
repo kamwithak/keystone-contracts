@@ -48,7 +48,7 @@ pub struct ClosePosition<'info> {
     /// CHECK: SOL-PERP orderbook — pinned via vault state.
     #[account(mut, address = vault.phoenix_market @ KsusdError::InvalidParams)]
     pub phoenix_market: UncheckedAccount<'info>,
-    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix` (PHX2).
+    /// CHECK: perp asset map — pinned to the one recorded at `enable_phoenix`.
     #[account(mut, address = vault.phoenix_perp_asset_map @ KsusdError::InvalidParams)]
     pub perp_asset_map: UncheckedAccount<'info>,
     /// CHECK: Phoenix global vault (per canonical mint).
@@ -75,9 +75,8 @@ pub struct ClosePosition<'info> {
     /// on-chain floor on the jitoSOL→USDC swap.
     #[account(address = vault.jitosol_oracle @ KsusdError::InvalidParams)]
     pub jitosol_oracle: UncheckedAccount<'info>,
-    /// CHECK: Pyth SOL/USD oracle — pinned via vault state. Needed to bound the
-    /// perp fill price against the mark (PHX1); the buy-back is the leg an
-    /// unbounded caller could otherwise execute at any price the book offers.
+    /// CHECK: Pyth SOL/USD oracle — pinned via vault state. Bounds the price of the
+    /// buy-back against the mark.
     #[account(address = vault.sol_oracle @ KsusdError::InvalidParams)]
     pub sol_oracle: UncheckedAccount<'info>,
 
@@ -100,7 +99,7 @@ pub fn handler<'info>(
     jupiter_swap_data: Vec<u8>,
 ) -> Result<()> {
     ctx.accounts.vault.require_keeper(&ctx.accounts.keeper.key())?;
-    // Pin the ancillary Phoenix/Ember custody accounts before any CPI (F7).
+    // Pin the ancillary Phoenix/Ember custody accounts before any CPI.
     phoenix_cpi::require_pinned_ancillary(
         &ctx.accounts.ember_state.key(),
         &ctx.accounts.ember_vault.key(),
@@ -254,19 +253,12 @@ pub fn handler<'info>(
         jupiter_swap::require_min_received(usdc_before, usdc_after, min_out)?;
     }
 
-    // 5. Update vault state — from the venue, never assumed.
+    // 5. Update vault state from the venue, never from what was asked for.
     //
-    // This used to set `position_base_amount = 0` unconditionally. A reduce-only
-    // Bid can PARTIALLY fill (thin book, `match_limit`, a moving mark), and the
-    // blind zero then told the vault it was flat while the venue still carried a
-    // short. Everything downstream inherits that lie: NAV omits a live position,
-    // `attest_nav`'s oracle band is computed without it, and `open_position` —
-    // which only gates on `position_mode == Idle` — would happily stack a second
-    // short on top of the first.
-    //
-    // So re-read and record what is actually outstanding. The vault returns to
-    // Idle only when the venue agrees it is flat; otherwise it stays Normal with
-    // the true residue, and the next close (or `rebalance_hedge`) finishes the job.
+    // A reduce-only order can fill in part. Recording it as flat would hide a live
+    // short from NAV, and `open_position` would stack a second one on top. So the
+    // vault returns to Idle only when the venue says the position is gone, and
+    // otherwise records what is left for the next close to finish.
     let (venue_lots_after, quote_entry_after) = {
         let trader_data = ctx.accounts.phoenix_trader.try_borrow_data()?;
         phoenix_cpi::read_trader_position(
@@ -275,7 +267,7 @@ pub fn handler<'info>(
         )
     };
 
-    // What it filled AT, bounded by the program rather than the caller (PHX1).
+    // The program's own bound on the price it filled at.
     phoenix_cpi::assert_fill_price_within(
         venue_lots_before,
         quote_entry_before,

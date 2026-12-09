@@ -46,9 +46,7 @@ pub struct Settle<'info> {
     pub cranker: Signer<'info>,
 }
 
-// ±500% APR — wider than any real SOL-PERP funding regime, tight enough to
-// reject a garbage value. Tightened from ±1000% (audit finding F6). Only the
-// authorized keeper's value is ever applied to the EMA (see handler).
+// ±500% APR: wider than any real funding rate, tight enough to reject garbage.
 const FUNDING_APR_SANITY_BPS: i32 = 50_000;
 
 /// How long a position-mode vault may go without a fresh `attest_nav` before
@@ -63,9 +61,7 @@ const NAV_ATTESTER_STALL_SECONDS: i64 = 7_200; // 2 hours
 
 /// Has the NAV attester stopped feeding a position-mode vault?
 ///
-/// Pure so it can be tested without a `Clock` or accounts — same shape as
-/// `oracle::is_depegged` (finding G3), where extracting the decision was what
-/// made the bug visible.
+/// Pure, so it can be tested without a `Clock` or accounts.
 ///
 /// Only `Normal` counts. `Idle` and `WindDown` get their NAV from settle's own
 /// branch below, so they can never stall this way.
@@ -90,26 +86,15 @@ pub fn nav_attester_stalled(
 pub fn handler(ctx: Context<Settle>, funding_apr_bps_now: i32) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
 
-    // NOTE: deliberately NOT gated on `phoenix_initialized`.
-    //
-    // Nothing in this instruction touches Phoenix — the NAV branch reads idle
-    // USDC and the Kamino cost basis, and the depeg guard
-    // reads the two oracles. Requiring Phoenix here bricked any vault that had
-    // not run `enable_phoenix` yet — a fork, a devnet bootstrap, or mainnet in
-    // the window between `initialize` and it: every settle reverted, and since
-    // settle is the ONLY writer of `last_nav_attest_ts` while Idle, all
-    // deposits and withdrawals started failing with `NavStale` 30 minutes after
-    // initialization. Position-side state is already gated on `position_mode`,
-    // and `open_position` separately requires `phoenix_initialized`, so a
-    // position cannot exist without it.
+    // Not gated on `phoenix_initialized`: nothing here touches Phoenix, and while
+    // the vault is parked this is the only thing refreshing
+    // `last_nav_attest_ts`. Gated, a vault that had not enabled Phoenix yet would
+    // stop taking deposits and withdrawals after 30 minutes.
     require!(ctx.accounts.vault.oracles_initialized, KsusdError::InvalidParams);
 
-    // 1. Funding EMA update. The crank itself is permissionless (anyone can keep
-    //    NAV / the depeg guard fresh), but the funding value drives the on-chain
-    //    entry gate `open_position` reads, so ONLY the authorized keeper's value
-    //    is ever applied — otherwise anyone could steer the EMA (and the very
-    //    first call could seed it outright) to force or block basis entry
-    //    (audit finding F6). Non-keeper crankers fall through to the NAV refresh.
+    // 1. Funding average. Anyone may call this, but the average decides whether the
+    //    vault can hedge, so only the authorized keeper's value is applied.
+    //    Everyone else's call just refreshes NAV.
     let is_keeper = ctx
         .accounts
         .vault
@@ -142,12 +127,10 @@ pub fn handler(ctx: Context<Settle>, funding_apr_bps_now: i32) -> Result<()> {
         msg!("settle: non-keeper crank — funding EMA left unchanged");
     }
 
-    // 2. jitoSOL depeg guard. Only a GENUINE depeg auto-pauses (bail with Ok so
-    //    the `paused = true` write commits). If the oracle is merely unreadable
-    //    (stale / wide confidence — routine in volatility), do NOT pause: since
-    //    `settle` is permissionless, latching a global pause on transient oracle
-    //    noise would let anyone halt deposits + instant withdrawals (audit
-    //    finding F5). Skip the guard for this crank and continue the NAV refresh.
+    // 2. Depeg guard. Pauses only on a real depeg, and returns Ok so that the pause
+    //    is saved. A price that is merely stale or uncertain skips the guard:
+    //    anyone may call this, so pausing on oracle noise would let anyone halt
+    //    the vault.
     let depeg_bps = ctx.accounts.vault.lst_depeg_bps;
     match oracle::check_jitosol_depeg(
         &ctx.accounts.jitosol_oracle.to_account_info(),
@@ -186,37 +169,18 @@ pub fn handler(ctx: Context<Settle>, funding_apr_bps_now: i32) -> Result<()> {
         } else {
             msg!("settle: position active; cached_nav unchanged (attest_nav owns it)");
 
-            // LIVENESS BACKSTOP. Note what the branch above does NOT do here:
-            // stamp `last_nav_attest_ts`. That is correct — `attest_nav` owns
-            // NAV while a position is open, and marking a NAV fresh when the
-            // position-side value is unknown would let users transact at a
-            // stale mark (the exact drain M1 closed on the paused path).
+            // While a position is open this does not stamp `last_nav_attest_ts`:
+            // the position's value is unknown here, and calling NAV fresh would let
+            // users trade at a stale price. That makes `attest_nav` the only thing
+            // keeping the vault usable. If the keeper stops calling it, deposits
+            // and withdrawals revert after 30 minutes, and the share price stops
+            // moving, so the drawdown guard in `emergency_close` can never arm.
             //
-            // But it makes `attest_nav` the ONLY thing keeping the vault usable,
-            // and nothing on-chain forces the keeper to call it. If it stops:
+            // So after two hours this pauses the vault. A paused vault can be
+            // closed by anyone without a fresh NAV, which returns it to Idle, where
+            // the branch above refreshes NAV again and users can leave.
             //
-            //   - 30 min later `deposit`, `request_withdrawal` AND
-            //     `withdraw_instant` all revert `NavStale` — every user path,
-            //     including the buffer exit the docs promise always stays open.
-            //   - `cached_nav_usdc` is frozen, so the share price stops moving,
-            //     so `emergency_close`'s drawdown trigger can never arm. The
-            //     automatic breaker is dead in exactly the mode that carries
-            //     perp risk.
-            //
-            // The vault goes quiet instead of failing loudly. That is finding
-            // F9 (Critical, liveness) again with the modes swapped — there a
-            // parked-only vault bricked itself because settle was the sole
-            // writer of this timestamp and reverted.
-            //
-            // Auto-pausing does not restore user liveness by itself. What it
-            // does is unlock recovery: `emergency_close` only requires a fresh
-            // NAV on its `dd_tripped && !paused` branch, so once paused, the
-            // permissionless close can unwind to Idle even with NAV stale. The
-            // Idle branch above then refreshes NAV and stamps the timestamp,
-            // and users can exit again. Pause is the key that opens that door.
-            //
-            // Same commit-and-return shape as the depeg guard so the `paused`
-            // write survives.
+            // Returns Ok, like the depeg guard, so that the pause is saved.
             let mode = ctx.accounts.vault.position_mode;
             let last_attest = ctx.accounts.vault.last_nav_attest_ts;
             if !ctx.accounts.vault.paused
@@ -244,8 +208,8 @@ pub fn handler(ctx: Context<Settle>, funding_apr_bps_now: i32) -> Result<()> {
     let vault = &mut ctx.accounts.vault;
     vault.last_settle_ts = now;
 
-    // Crystallize perf fees on the refreshed NAV before reading the price for the
-    // peak / drawdown checks, so the HWM stays caught up between deposits (F3).
+    // Accrue fees on the refreshed NAV before reading the price for the peak and
+    // drawdown checks.
     vault.accrue_perf_fees(now);
 
     let current_price = vault.share_price_1e9();
@@ -299,9 +263,7 @@ mod nav_attester_tests {
 
     #[test]
     fn idle_never_stalls_this_way() {
-        // settle's own branch refreshes NAV when Idle, so a stale timestamp
-        // there is impossible — and pausing on it would brick the parked-only
-        // launch posture all over again (finding F9).
+        // Idle NAV is refreshed by `settle` itself, so it cannot stall.
         assert!(!nav_attester_stalled(
             PositionMode::Idle,
             T0 + 10 * BOUND,
